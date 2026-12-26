@@ -1,4 +1,4 @@
-/* ─── Rhythm space — Auth Screen ─────────────────────────────────── */
+/* ─── Rhythm Space — Modern Studio Auth ───────────────────────────── */
 
 .auth-body {
   height: 100%;
@@ -8,103 +8,129 @@
   justify-content: center;
   padding: 32px 16px;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(156,107,46,0.14) 0%, transparent 55%),
-    radial-gradient(ellipse at 50% 100%, rgba(55,40,15,0.20) 0%, transparent 60%),
-    #BEB09A;
+    radial-gradient(ellipse at 50% 0%, var(--accent-dim) 0%, transparent 60%),
+    var(--bg);
 }
 
-.auth-wrap { width: 100%; max-width: 380px; }
+.auth-wrap { width: 100%; max-width: 400px; }
 
 .auth-card {
-  background:
-    radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(160,120,60,0.12) 100%),
-    #f0e4c6;
+  background: var(--surface-card);
   border: 1px solid var(--border-strong);
-  border-top: 3px solid var(--accent);
-  border-radius: 4px;
-  padding: 30px 30px 26px;
-  box-shadow:
-    0 16px 48px rgba(0,0,0,0.30),
-    0 4px 12px rgba(0,0,0,0.16),
-    inset 0 0 40px rgba(100,70,20,0.08);
+  border-radius: var(--radius-lg);
+  padding: 36px 32px 30px;
+  box-shadow: var(--shadow-lg);
   position: relative;
 }
 
 .auth-logo {
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: 0.10em;
-  text-transform: uppercase;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
   text-align: center;
   margin-bottom: 22px;
 }
 .auth-logo em {
   display: block;
-  font-family: var(--font);
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
   color: var(--ink-muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.auth-disclaimer,
+.dash-disclaimer-calm {
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  color: var(--ink-muted);
   font-size: 12px;
-  letter-spacing: 0;
-  text-transform: none;
-  margin-top: 3px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.auth-disclaimer strong,
+.dash-disclaimer-calm strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.btw-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-mid);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: lowercase;
+  border-radius: var(--radius-full);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
 }
 
 .auth-tabs {
   display: flex;
-  border: 1px solid var(--border-mid);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  padding: 3px;
   margin-bottom: 22px;
 }
 .auth-tab {
   flex: 1;
-  background: var(--surface-2);
+  background: transparent;
   border: none;
   color: var(--ink-muted);
-  padding: 9px 8px;
-  font-family: var(--font);
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  border-radius: var(--radius-sm);
+  transition: all 0.15s ease;
 }
-.auth-tab + .auth-tab { border-left: 1px solid var(--border-mid); }
-.auth-tab:hover { background: var(--accent-dim); color: var(--ink); }
+.auth-tab:hover { color: #ffffff; }
 .auth-tab.active {
-  background: var(--accent-mid);
-  color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
   font-weight: 600;
+  box-shadow: 0 1px 4px var(--accent-glow);
 }
 
 .field { margin-bottom: 14px; }
 .field label {
   display: block;
-  font-size: 11px;
-  color: var(--ink-muted);
-  font-style: italic;
-  margin-bottom: 5px;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin-bottom: 6px;
 }
-.field input {
+.field input, .field select {
   width: 100%;
   background: var(--surface-2);
   border: 1px solid var(--border-mid);
-  color: var(--ink);
-  padding: 9px 11px;
+  color: #ffffff;
+  padding: 9px 12px;
   border-radius: var(--radius);
   font-size: 13px;
-  font-family: var(--font);
   outline: none;
-  transition: border-color 0.15s, background 0.15s;
+  transition: all 0.15s ease;
 }
-.field input:focus { border-color: var(--accent); background: var(--surface-3); }
+.field input:focus, .field select:focus {
+  border-color: var(--accent);
+  background: var(--surface-3);
+  box-shadow: 0 0 0 2px var(--accent-mid);
+}
 
 .auth-error {
   font-size: 12px;
-  color: var(--red);
+  color: var(--danger);
   min-height: 16px;
   margin: -4px 0 10px;
   line-height: 1.4;
@@ -115,14 +141,83 @@
   justify-content: center;
   padding: 10px;
   font-size: 13px;
-  margin-top: 4px;
+  font-weight: 600;
+  margin-top: 6px;
 }
 
 .auth-hint {
   text-align: center;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ink-muted);
-  font-style: italic;
   margin-top: 18px;
   line-height: 1.5;
+}
+
+
+.field-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 5px;
+  display: block;
+  line-height: 1.4;
+}
+
+/* ─── Auth Mobile Responsive (≤480px) ────────────────────────────── */
+@media (max-width: 480px) {
+  .auth-body {
+    padding: 16px 12px;
+    align-items: flex-start;
+  }
+  .auth-card {
+    padding: 24px 18px 20px;
+    border-radius: var(--radius);
+  }
+  .auth-logo {
+    font-size: 17px;
+    margin-bottom: 16px;
+  }
+}
+
+
+/* ── Light mode overrides for Auth ───────────────────────────────── */
+[data-theme="light"] .auth-body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(184, 116, 26, 0.06) 0%, transparent 60%),
+    var(--bg);
+}
+[data-theme="light"] .auth-card {
+  background: var(--surface-card);
+  border-color: var(--border-strong);
+  box-shadow: 0 14px 40px rgba(60, 45, 25, 0.16);
+}
+[data-theme="light"] .auth-logo {
+  color: var(--ink);
+}
+[data-theme="light"] .auth-tabs {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+[data-theme="light"] .auth-tab {
+  color: var(--ink-muted);
+}
+[data-theme="light"] .auth-tab:hover {
+  color: var(--ink);
+}
+[data-theme="light"] .auth-tab.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+[data-theme="light"] .field label {
+  color: var(--ink-2);
+}
+[data-theme="light"] .field input,
+[data-theme="light"] .field select {
+  background: var(--surface-2);
+  border-color: var(--border-mid);
+  color: var(--ink);
+}
+[data-theme="light"] .field input:focus,
+[data-theme="light"] .field select:focus {
+  background: var(--surface-card);
+  border-color: var(--accent);
 }

@@ -8,19 +8,25 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Cinzel:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=EB+Garamond:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/dashboard.css">
+<script>(function(){const t=localStorage.getItem('rymspace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body class="dash-body">
 
 <header class="dash-header">
-  <div class="logo">Rhythm space <em>/ music workspace</em></div>
+  <div class="logo">
+    <span class="logo-mark" aria-hidden="true">R</span>
+    <span class="logo-text">Rhythm space <em>/ music workspace</em></span>
+  </div>
   <div class="dash-user">
-    <div class="user-chip">
+    <div class="user-chip" id="dash-user-chip" style="cursor:pointer;" title="View and edit profile" data-goto-tab="user">
       <span class="user-avatar" id="user-avatar">?</span>
       <span class="user-name" id="user-name">—</span>
     </div>
+    <button class="theme-toggle-btn btn btn-sm" id="btn-dash-theme" title="Toggle Light/Dark Theme" aria-label="Toggle Theme">☀️</button>
     <button class="btn" id="btn-signout">Sign Out</button>
   </div>
 </header>
@@ -30,6 +36,7 @@
   <nav class="dash-tabs">
     <button class="dash-tab active" type="button" data-tab="overview"><span class="tab-icon">⌂</span> Overview</button>
     <button class="dash-tab" type="button" data-tab="sheets"><span class="tab-icon">♪</span> My Sheets</button>
+    <button class="dash-tab" type="button" data-tab="user"><span class="tab-icon">👤</span> User</button>
   </nav>
 
   <main class="dash-main">
@@ -37,6 +44,11 @@
     <section class="dash-panel" id="panel-overview">
       <h1>Welcome back<span id="welcome-name"></span></h1>
       <p class="dash-sub">Pick up where you left off, or start something new.</p>
+
+      <div class="dash-disclaimer-calm">
+        <span class="btw-pill">btw</span>
+        <span>Student project prototype: accounts &amp; autosaves are browser-local. Remember to export copies of your compositions!</span>
+      </div>
 
       <div class="dash-grid">
         <a class="dash-card dash-card-primary" href="editor.html?new=1">
@@ -58,33 +70,167 @@
           <span class="dash-badge dash-badge-live">Cloud</span>
         </button>
       </div>
+
+      <!-- Recent Compositions (Local Autosave + Cloud) -->
+      <div class="dash-section-title">Recent Compositions</div>
+      <div class="dash-recent" id="dash-recent">
+        <div class="dash-recent-loading">Loading recent compositions…</div>
+      </div>
+
+      <!-- Start from a Template -->
+      <div class="dash-section-title">Start from a Template</div>
+      <div class="dash-template-grid" id="dash-template-grid">
+        <a class="dash-template-card" href="editor.html?tpl=rock-pop" title="Rock & Pop Progression (4/4, E minor, 120 BPM)">
+          <div class="dash-tpl-icon">🎸</div>
+          <div class="dash-tpl-label">4/4</div>
+          <div class="dash-tpl-name">Rock &amp; Pop</div>
+          <div class="dash-tpl-hint">E min · 120 BPM</div>
+        </a>
+        <a class="dash-template-card" href="editor.html?tpl=metal-rock" title="Heavy Metal & Hard Rock (4/4, D minor, 140 BPM)">
+          <div class="dash-tpl-icon">⚡</div>
+          <div class="dash-tpl-label">4/4</div>
+          <div class="dash-tpl-name">Heavy Metal</div>
+          <div class="dash-tpl-hint">D min · 140 BPM</div>
+        </a>
+        <a class="dash-template-card" href="editor.html?tpl=jazz-lofi" title="Jazz & Lo-Fi Ballad (4/4, A minor, 82 BPM)">
+          <div class="dash-tpl-icon">☕</div>
+          <div class="dash-tpl-label">4/4</div>
+          <div class="dash-tpl-name">Jazz &amp; Lo-Fi</div>
+          <div class="dash-tpl-hint">A min · 82 BPM</div>
+        </a>
+        <a class="dash-template-card" href="editor.html?tpl=classical-waltz" title="Classical Waltz (3/4, D minor, 136 BPM)">
+          <div class="dash-tpl-icon">🎻</div>
+          <div class="dash-tpl-label">3/4</div>
+          <div class="dash-tpl-name">Classical Waltz</div>
+          <div class="dash-tpl-hint">D min · 136 BPM</div>
+        </a>
+        <a class="dash-template-card" href="editor.html?tpl=synthwave" title="Synthwave & Electronic (4/4, F minor, 128 BPM · Synth)">
+          <div class="dash-tpl-icon">🕹️</div>
+          <div class="dash-tpl-label">4/4</div>
+          <div class="dash-tpl-name">Synthwave</div>
+          <div class="dash-tpl-hint">F min · 128 BPM · Synth</div>
+        </a>
+        <a class="dash-template-card" href="editor.html?tpl=acoustic-folk" title="Acoustic Folk & Ballad (6/8, G Major, 72 BPM)">
+          <div class="dash-tpl-icon">🌾</div>
+          <div class="dash-tpl-label">6/8</div>
+          <div class="dash-tpl-name">Acoustic Folk</div>
+          <div class="dash-tpl-hint">G Maj · 72 BPM</div>
+        </a>
+      </div>
     </section>
 
     <section class="dash-panel" id="panel-sheets" hidden>
-      <h1>My Sheets</h1>
+      <h1>Cloud Library</h1>
       <p class="dash-sub">Compositions saved to your account from the workspace's Save button (⌘S).</p>
 
-      <div class="dash-disclaimer">
-        <strong>Data note:</strong> sheets you save from the workspace are stored
-        in the cloud and tied to your account. Local autosave/browser storage is
-        still just a same-device safety net, not a backup — keep a downloaded
-        copy of anything you can't afford to lose.
+      <div class="dash-disclaimer-calm">
+        <span class="btw-pill">btw</span>
+        <span>Compositions in cloud storage sync with this browser's session. Download or export MusicXML copies for offline safety.</span>
+      </div>
+
+      <div class="sheets-toolbar">
+        <div class="sheets-toolbar-left">
+          <div class="dash-search-box">
+            <span class="dash-search-icon">🔍</span>
+            <input type="text" id="sheets-search" class="dash-search-input" placeholder="Search compositions by title..." aria-label="Search sheets">
+          </div>
+          <span class="sheets-count-badge" id="sheets-count-badge">0 saved</span>
+        </div>
+        <a class="btn btn-sm btn-primary" href="editor.html?new=1">+ New Score</a>
       </div>
 
       <div class="dash-empty" id="sheets-empty">
-        <div class="dash-empty-icon">♪</div>
+        <div class="dash-empty-icon">🎼</div>
         <div class="dash-empty-title" id="sheets-empty-title">Loading your sheets…</div>
         <div class="dash-empty-desc" id="sheets-empty-desc">
           Hang tight while we fetch your saved compositions.
         </div>
       </div>
 
-      <div class="dash-sheet-list" id="sheets-list" hidden></div>
+      <div class="dash-sheet-grid" id="sheets-list" hidden></div>
     </section>
 
+    <section class="dash-panel" id="panel-user" hidden>
+      <h1>User Profile &amp; Preferences</h1>
+      <p class="dash-sub">Manage your account profile, primary instrument, musical style profile, and password.</p>
+
+      <div class="dash-profile-card">
+        <div class="profile-section-title">Personal &amp; Music Profile</div>
+        <form id="form-profile" novalidate>
+          <div class="profile-field-row">
+            <div class="field">
+              <label for="prof-display-name">Display Name</label>
+              <input id="prof-display-name" type="text" placeholder="Your name or artist moniker">
+            </div>
+            <div class="field">
+              <label for="prof-email">Email Address</label>
+              <input id="prof-email" type="email" disabled title="Account identifier on this device">
+            </div>
+          </div>
+
+          <div class="field" style="margin-top: 6px;">
+            <label for="prof-instrument">Main Instrument &amp; Clef</label>
+            <select id="prof-instrument">
+              <optgroup label="Keyboard">
+                <option value="piano">Piano (Treble Clef)</option>
+                <option value="organ">Organ</option>
+              </optgroup>
+              <optgroup label="Violin Family (Bowed Strings)">
+                <option value="viola">Viola (Alto Clef)</option>
+                <option value="violin">Violin (Treble Clef)</option>
+                <option value="cello">Cello (Bass Clef)</option>
+                <option value="double-bass">Double Bass (Bass Clef)</option>
+              </optgroup>
+              <optgroup label="Guitar Family (Plucked Strings)">
+                <option value="guitar">Acoustic / Electric Guitar</option>
+                <option value="bass-guitar">Bass Guitar</option>
+                <option value="ukulele">Ukulele</option>
+              </optgroup>
+              <optgroup label="Winds">
+                <option value="flute">Flute</option>
+                <option value="clarinet">Clarinet</option>
+                <option value="saxophone">Saxophone</option>
+                <option value="trumpet">Trumpet</option>
+                <option value="trombone">Trombone</option>
+              </optgroup>
+            </select>
+            <span class="dash-inst-hint" style="margin-top:4px;display:block;">All new scores and presets automatically start with your chosen instrument &amp; clef.</span>
+          </div>
+
+          <div class="field" style="margin-top: 14px;">
+            <label for="prof-music-style">Describe Your Music Style <span class="profile-optional">(Optional — AI &amp; preset calibration)</span></label>
+            <textarea id="prof-music-style" rows="4" placeholder="Describe your genres, influences, or musical aesthetics (e.g. 'Neo-classical with emotional cello leads and dramatic 3/4 waltzes', 'Alternative rock with drop D chords and mathy rhythms', 'Late-night lofi jazz with 7th chords')..."></textarea>
+            <span class="dash-inst-hint" style="margin-top:4px;display:block;">This description is saved to your profile and will be used to calibrate composition presets and future AI musical generation assistants.</span>
+          </div>
+
+          <div class="profile-status" id="profile-status"></div>
+
+          <button type="submit" class="btn btn-primary" id="btn-save-profile">Save Profile Changes</button>
+        </form>
+      </div>
+
+      <div class="dash-profile-card" style="margin-top: 24px;">
+        <div class="profile-section-title">Security &amp; Password</div>
+        <form id="form-password" novalidate>
+          <div class="profile-field-row">
+            <div class="field">
+              <label for="prof-curr-pass">Current Password</label>
+              <input id="prof-curr-pass" type="password" placeholder="••••••••" required autocomplete="current-password">
+            </div>
+            <div class="field">
+              <label for="prof-new-pass">New Password</label>
+              <input id="prof-new-pass" type="password" placeholder="Min. 6 characters" required autocomplete="new-password">
+            </div>
+          </div>
+          <div class="profile-status" id="password-status"></div>
+          <button type="submit" class="btn" id="btn-change-pass">Update Password</button>
+        </form>
+      </div>
+    </section>
   </main>
 </div>
 
+<script src="js/theme.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/sheets-api.js"></script>
 <script>
@@ -96,6 +242,7 @@
     document.getElementById('user-avatar').textContent =
       (user.displayName || '?').trim().charAt(0).toUpperCase();
     document.getElementById('welcome-name').textContent = ', ' + user.displayName;
+
   }
 
   document.getElementById('btn-signout').addEventListener('click', () => {
@@ -105,15 +252,21 @@
 
   // ── Tab switching ─────────────────────────────────────────────────
   const tabs   = document.querySelectorAll('.dash-tab');
-  const panels = { overview: document.getElementById('panel-overview'), sheets: document.getElementById('panel-sheets') };
+  const panels = {
+    overview: document.getElementById('panel-overview'),
+    sheets: document.getElementById('panel-sheets'),
+    user: document.getElementById('panel-user')
+  };
   let sheetsLoadedOnce = false;
+  let loadedSheets = [];
 
   function goToTab(name) {
+    if (name === 'profile') name = 'user';
     tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
-    Object.keys(panels).forEach(k => { panels[k].hidden = k !== name; });
-    // Lazily fetch the first time the tab is actually opened, and silently
-    // refresh on every subsequent visit so a sheet saved in another tab
-    // (or just now, in the editor) shows up without a full page reload.
+    Object.keys(panels).forEach(k => {
+      if (panels[k]) panels[k].hidden = k !== name;
+    });
+    // Lazily fetch sheets when tab is opened
     if (name === 'sheets') renderSheets();
   }
 
@@ -142,73 +295,256 @@
     emptyDescEl.textContent  = desc;
   }
 
+  function displaySheetGrid(sheets) {
+    const countBadge = document.getElementById('sheets-count-badge');
+    if (countBadge) {
+      countBadge.textContent = `${sheets.length} saved score${sheets.length === 1 ? '' : 's'}`;
+    }
+
+    if (!sheets.length) {
+      showEmpty(
+        'No matching compositions',
+        'Try adjusting your search query or create a new score.'
+      );
+      return;
+    }
+
+    emptyState.hidden = true;
+    sheetsList.hidden = false;
+    sheetsList.innerHTML = sheets.map(sheet => {
+      const dateStr = sheet.updatedAt ? timeAgo(sheet.updatedAt) : 'recently';
+      const fullDate = sheet.updatedAt ? new Date(sheet.updatedAt).toLocaleString() : '';
+      return `
+        <article class="dash-sheet-card">
+          <div class="sheet-card-top">
+            <div class="sheet-clef-badge" aria-hidden="true">𝄞</div>
+            <span class="sheet-card-cloud-pill">Cloud</span>
+          </div>
+          <div class="sheet-card-main">
+            <div class="sheet-card-title" title="${escHtml(sheet.title || 'Untitled composition')}">
+              ${escHtml(sheet.title || 'Untitled composition')}
+            </div>
+            <div class="sheet-card-meta">
+              <span title="${escHtml(fullDate)}">🕒 Updated ${escHtml(dateStr)}</span>
+            </div>
+          </div>
+          <div class="sheet-card-actions">
+            <button class="btn-subtle-delete" data-sheet-delete="${sheet.id}" title="Delete score from cloud">Delete</button>
+            <a class="btn btn-sm btn-primary" href="editor.html?sheet=${encodeURIComponent(sheet.id)}">Open Score</a>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    sheetsList.querySelectorAll('[data-sheet-delete]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this sheet from cloud storage?')) return;
+        btn.disabled = true;
+        btn.textContent = 'Deleting…';
+        try {
+          await window.RymSheets.deleteSheet(btn.dataset.sheetDelete);
+          await renderSheets();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Delete';
+          alert('Could not delete this sheet. Try again in a moment.');
+        }
+      });
+    });
+  }
+
   async function renderSheets() {
     const api = window.RymSheets;
     if (!api) return;
 
-    // Only show the "Loading…" flash on the very first fetch — a background
-    // refresh (tab revisit) shouldn't blank out an already-populated list.
     if (!sheetsLoadedOnce) {
-      showEmpty('Loading your sheets…', 'Hang tight while we fetch your saved compositions.');
+      showEmpty('Connecting to cloud…', 'Hang tight while we fetch your composition library.');
     }
 
     try {
-      const sheets = await api.listSheets();
+      loadedSheets = await api.listSheets() || [];
       sheetsLoadedOnce = true;
 
-      if (!sheets.length) {
+      const countBadge = document.getElementById('sheets-count-badge');
+      if (countBadge) {
+        countBadge.textContent = `${loadedSheets.length} saved score${loadedSheets.length === 1 ? '' : 's'}`;
+      }
+
+      if (!loadedSheets.length) {
         showEmpty(
-          'Nothing here yet',
-          'Save a composition from the workspace (Save button or ⌘S while signed in) and it will show up here.'
+          'Your Cloud Library is Empty',
+          'Save a composition from the workspace (Save button or ⌘S / Ctrl+S) and it will appear here.'
         );
         return;
       }
 
-      emptyState.hidden = true;
-      sheetsList.hidden = false;
-      sheetsList.innerHTML = sheets.map(sheet => `
-        <article class="sheet-row">
-          <div class="sheet-meta">
-            <div class="sheet-title">${escHtml(sheet.title || 'Untitled composition')}</div>
-            <div class="sheet-sub">
-              Updated ${new Date(sheet.updatedAt).toLocaleString()}
-            </div>
-          </div>
-          <div class="sheet-actions">
-            <a class="btn btn-sm" href="editor.html?sheet=${encodeURIComponent(sheet.id)}">Open</a>
-            <button class="btn btn-sm" data-sheet-delete="${sheet.id}">Delete</button>
-          </div>
-        </article>
-      `).join('');
+      const searchInput = document.getElementById('sheets-search');
+      const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const filtered = query
+        ? loadedSheets.filter(s => (s.title || '').toLowerCase().includes(query))
+        : loadedSheets;
 
-      sheetsList.querySelectorAll('[data-sheet-delete]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          if (!confirm('Delete this sheet from cloud storage?')) return;
-          btn.disabled = true;
-          btn.textContent = 'Deleting…';
-          try {
-            await api.deleteSheet(btn.dataset.sheetDelete);
-            await renderSheets();
-          } catch (err) {
-            btn.disabled = false;
-            btn.textContent = 'Delete';
-            alert('Could not delete this sheet. Try again in a moment.');
-          }
-        });
-      });
+      displaySheetGrid(filtered);
     } catch (err) {
       sheetsLoadedOnce = true;
       showEmpty(
         'Cloud storage unavailable',
-        'The dashboard cannot reach the sheet API right now. You can still use local Save/Load in the editor.'
+        'Could not reach the cloud sheet API. Offline workspace saves and local drafts are still available.'
       );
     }
+  }
+
+  const searchInput = document.getElementById('sheets-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      const filtered = q
+        ? loadedSheets.filter(s => (s.title || '').toLowerCase().includes(q))
+        : loadedSheets;
+      displaySheetGrid(filtered);
+    });
+  }
+
+  function timeAgo(ms) {
+    if (!ms) return '';
+    const diff = Date.now() - ms;
+    if (diff < 60000) return 'just now';
+    if (diff < 3600000) return Math.floor(diff/60000) + 'm ago';
+    if (diff < 86400000) return Math.floor(diff/3600000) + 'h ago';
+    return Math.floor(diff/86400000) + 'd ago';
+  }
+
+  async function renderRecent() {
+    const recentEl = document.getElementById('dash-recent');
+    if (!recentEl) return;
+    const items = [];
+
+    // 1. Local draft autosave
+    try {
+      const raw = localStorage.getItem('rymspace.autosave.v1');
+      if (raw) {
+        const auto = JSON.parse(raw);
+        if (auto && (auto.title || (auto.parts && auto.parts.some(p => p.notes && p.notes.length)))) {
+          items.push({
+            title: auto.title || 'Autosaved Draft',
+            meta: 'Local draft · ' + timeAgo(auto.savedAt),
+            href: 'editor.html',
+            icon: '↺'
+          });
+        }
+      }
+    } catch (_) {}
+
+    // 2. Cloud sheets
+    try {
+      if (window.RymSheets) {
+        const sheets = await window.RymSheets.listSheets();
+        if (Array.isArray(sheets)) {
+          sheets.slice(0, 4).forEach(s => {
+            items.push({
+              title: s.title || 'Untitled Sheet',
+              meta: 'Cloud · ' + timeAgo(s.updatedAt),
+              href: 'editor.html?sheet=' + encodeURIComponent(s.id),
+              icon: '♪'
+            });
+          });
+        }
+      }
+    } catch (_) {}
+
+    if (!items.length) {
+      recentEl.innerHTML = '<div class="dash-empty-mini">No saved compositions yet — start a new one or pick a template!</div>';
+      return;
+    }
+
+    recentEl.innerHTML = items.map(it => `
+      <a class="dash-recent-card" href="${it.href}">
+        <div class="dash-recent-icon">${it.icon}</div>
+        <div class="dash-recent-info">
+          <div class="dash-recent-title">${escHtml(it.title)}</div>
+          <div class="dash-recent-meta">${escHtml(it.meta)}</div>
+        </div>
+      </a>
+    `).join('');
   }
 
   // Overview is the default tab, so fetch sheets in the background right
   // away too — by the time someone clicks "My Sheets" the list is usually
   // already there instead of showing the loading flash.
   renderSheets();
+  renderRecent();
+
+  // ── Profile form wiring ──────────────────────────────────────────
+  const profNameInput   = document.getElementById('prof-display-name');
+  const profEmailInput  = document.getElementById('prof-email');
+  const profInstSelect  = document.getElementById('prof-instrument');
+  const profStyleInput  = document.getElementById('prof-music-style');
+  const profStatusEl    = document.getElementById('profile-status');
+  const passStatusEl    = document.getElementById('password-status');
+  const formProfile     = document.getElementById('form-profile');
+  const formPassword    = document.getElementById('form-password');
+
+  function populateProfileForm(u) {
+    if (!u) return;
+    if (profNameInput)  profNameInput.value  = u.displayName || '';
+    if (profEmailInput) profEmailInput.value = u.email || '';
+    if (profInstSelect) profInstSelect.value = u.primaryInstrument || 'piano';
+    if (profStyleInput) profStyleInput.value = u.musicStyle || '';
+  }
+
+  populateProfileForm(user);
+
+  if (formProfile) {
+    formProfile.addEventListener('submit', (e) => {
+      e.preventDefault();
+      profStatusEl.className = 'profile-status';
+      profStatusEl.textContent = 'Saving...';
+      try {
+        const updated = window.RymAuth.updateProfile({
+          displayName: profNameInput.value,
+          primaryInstrument: profInstSelect.value,
+          musicStyle: profStyleInput.value
+        });
+        document.getElementById('user-name').textContent = updated.displayName;
+        document.getElementById('user-avatar').textContent = (updated.displayName || '?').trim().charAt(0).toUpperCase();
+        document.getElementById('welcome-name').textContent = ', ' + updated.displayName;
+        profStatusEl.className = 'profile-status success';
+        profStatusEl.textContent = '✓ Profile & preferences updated successfully!';
+        setTimeout(() => { profStatusEl.textContent = ''; }, 4000);
+      } catch (err) {
+        profStatusEl.className = 'profile-status error';
+        profStatusEl.textContent = err.message || 'Could not update profile.';
+      }
+    });
+  }
+
+  if (formPassword) {
+    formPassword.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const currPass = document.getElementById('prof-curr-pass').value;
+      const newPass  = document.getElementById('prof-new-pass').value;
+      passStatusEl.className = 'profile-status';
+      passStatusEl.textContent = 'Updating password...';
+      try {
+        await window.RymAuth.changePassword(currPass, newPass);
+        passStatusEl.className = 'profile-status success';
+        passStatusEl.textContent = '✓ Password updated successfully!';
+        document.getElementById('prof-curr-pass').value = '';
+        document.getElementById('prof-new-pass').value = '';
+        setTimeout(() => { passStatusEl.textContent = ''; }, 4000);
+      } catch (err) {
+        passStatusEl.className = 'profile-status error';
+        passStatusEl.textContent = err.message || 'Could not update password.';
+      }
+    });
+  }
+
+  // Check URL param ?tab=user or ?tab=profile
+  const initTab = new URLSearchParams(window.location.search).get('tab');
+  if (initTab && (panels[initTab] || initTab === 'profile')) {
+    goToTab(initTab);
+  }
+
 
   // Register PWA service worker (same as editor.html)
   if ('serviceWorker' in navigator) {

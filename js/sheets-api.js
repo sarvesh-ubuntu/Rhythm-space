@@ -24,7 +24,10 @@ window.RymSheets = (() => {
     }
 
     const type = res.headers.get('content-type') || '';
-    return type.includes('application/json') ? res.json() : res.text();
+    if (!type.includes('application/json')) {
+      throw new Error(`Cloud sheets returned an unexpected response (${type || 'unknown content type'}).`);
+    }
+    return res.json();
   }
 
   async function listSheets() {

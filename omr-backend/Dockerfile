@@ -55,10 +55,24 @@ FROM eclipse-temurin:25-jre-jammy AS runtime
 # poppler-utils: pdf2image's PDF->page-image backend (same role it played
 # in the HF Spaces version). python3-pip: to install the small set of
 # Python deps below without needing a separate Python base image.
+# tesseract-ocr + wget: Audiveris uses Tesseract for text/lyric OCR inside scores.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        poppler-utils python3 python3-pip \
+        poppler-utils python3 python3-pip wget \
+        fontconfig fonts-dejavu-core libfreetype6 \
+        tesseract-ocr \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf /usr/bin/python3 /usr/bin/python
+
+# Audiveris looks for tessdata in its own config dir, not the system path.
+# Audiveris uses Tesseract in legacy engine mode, which requires the standard
+# model containing legacy engine components (the distro package only provides
+# tessdata_fast which lacks legacy models and causes Tesseract init to fail).
+RUN mkdir -p /root/.config/AudiverisLtd/audiveris/tessdata \
+    && wget -q https://github.com/tesseract-ocr/tessdata/raw/main/eng.traineddata -O /root/.config/AudiverisLtd/audiveris/tessdata/eng.traineddata \
+    && cp /usr/share/tesseract-ocr/*/tessdata/osd.traineddata /root/.config/AudiverisLtd/audiveris/tessdata/
+
+ENV TESSDATA_PREFIX=/root/.config/AudiverisLtd/audiveris/tessdata
+ENV JAVA_TOOL_OPTIONS="-Djava.awt.headless=true -Xmx1536m"
 
 # Copy the entire resolved install directory (not just the launcher
 # script) so its sibling lib/ and config/ folders come along too —
@@ -74,13 +88,14 @@ ENV AUDIVERIS_BIN_SEARCH_ROOT=/opt/audiveris
 RUN AUDIVERIS_BIN=$(find /opt/audiveris -type f -name "Audiveris" -path "*/bin/*" | head -n1) \
     && test -n "$AUDIVERIS_BIN" \
     && chmod +x "$AUDIVERIS_BIN" \
-    && echo "$AUDIVERIS_BIN" > /opt/audiveris/BIN_PATH
+    && echo "$AUDIVERIS_BIN" > /opt/audiveris/BIN_PATH \
+    && ln -sf "$AUDIVERIS_BIN" /usr/local/bin/Audiveris
 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY app.py omr_consensus.py ./
 
 # Sanity-check the Audiveris install actually runs before we ship the
 # image — fail the build loudly here rather than failing quietly on a

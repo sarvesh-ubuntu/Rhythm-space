@@ -1,56 +1,11 @@
-/**
- * Rhythm space — Auth  |  auth.js
- *
- * A small local account system: users and sessions live in this browser's
- * localStorage. There is no server, so this is NOT secure storage — treat
- * it as a placeholder that makes "signed in as someone" a real, working
- * concept in the app today.
- *
- * ─── SWAPPING IN FIREBASE LATER ──────────────────────────────────────────
- * This module deliberately exposes the same *shape* Firebase's modular Auth
- * SDK does, so every other file (login.html, dashboard.html, index.html,
- * app.js) can stay unchanged when the backend changes:
- *
- *   window.RymAuth.signUp(email, password, displayName)
- *     ≈ createUserWithEmailAndPassword(auth, email, password)
- *       + updateProfile(cred.user, { displayName })
- *
- *   window.RymAuth.signIn(email, password)
- *     ≈ signInWithEmailAndPassword(auth, email, password)
- *
- *   window.RymAuth.signOut()
- *     ≈ signOut(auth)
- *
- *   window.RymAuth.onAuthStateChanged(callback)
- *     ≈ onAuthStateChanged(auth, callback)
- *     Fires immediately with the current user (or null), then again on
- *     every sign-in/sign-out — same contract Firebase uses.
- *
- *   window.RymAuth.getCurrentUser()
- *     ≈ auth.currentUser
- *
- * The returned "user" object below is a plain
- *   { uid, email, displayName, createdAt }
- * which is a subset of firebase.User — every field on it is also a field
- * on a real Firebase user, so `user.uid` / `user.email` / `user.displayName`
- * keep working unmodified after the swap.
- *
- * To actually swap: add the Firebase SDK, initialize an `auth` instance,
- * and replace the body of each function below with the Firebase call it's
- * commented with above. Nothing outside this file needs to change.
- * ──────────────────────────────────────────────────────────────────────
- */
 'use strict';
 
 window.RymAuth = (() => {
-
-  const USERS_KEY   = 'rymspace.users.v1';     // { [uid]: { uid, email, passHash, displayName, createdAt } }
-  const SESSION_KEY  = 'rymspace.session.v1';   // { uid }
+  const USERS_KEY = 'rymspace.users.v1';
+  const SESSION_KEY = 'rymspace.session.v1';
 
   let currentUser = null;
   const listeners = [];
-
-  // ── Storage helpers ─────────────────────────────────────────────
 
   function _loadUsers() {
     try {
@@ -70,11 +25,6 @@ window.RymAuth = (() => {
     return Object.values(users).find(u => u.email === norm) || null;
   }
 
-  // NOT cryptographically secure — there is no server here to keep a real
-  // secret away from. This exists only so a password isn't sitting in
-  // localStorage in plain text during local development. Firebase Auth
-  // handles real password hashing/storage server-side; this function goes
-  // away entirely once that swap happens.
   function _weakHash(str) {
     let h = 0;
     const s = String(str);
@@ -91,17 +41,19 @@ window.RymAuth = (() => {
   function _publicUser(rec) {
     if (!rec) return null;
     return {
-      uid:         rec.uid,
-      email:       rec.email,
+      uid: rec.uid,
+      email: rec.email,
       displayName: rec.displayName || rec.email.split('@')[0],
-      createdAt:   rec.createdAt
+      primaryInstrument: rec.primaryInstrument || 'piano',
+      musicStyle: rec.musicStyle || '',
+      createdAt: rec.createdAt,
     };
   }
 
   function _notify() {
-    listeners.forEach(cb => {
+    for (const cb of listeners) {
       try { cb(currentUser); } catch (err) { console.error('rhythm space: auth listener error', err); }
-    });
+    }
   }
 
   function _restoreSession() {
@@ -109,8 +61,7 @@ window.RymAuth = (() => {
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return;
       const { uid } = JSON.parse(raw);
-      const users = _loadUsers();
-      const rec = users[uid];
+      const rec = _loadUsers()[uid];
       currentUser = rec ? _publicUser(rec) : null;
       if (!rec) localStorage.removeItem(SESSION_KEY);
     } catch (_) {
@@ -118,13 +69,6 @@ window.RymAuth = (() => {
     }
   }
 
-  // ── Public API ───────────────────────────────────────────────────
-
-  /**
-   * Subscribe to auth state. Fires immediately with the current user
-   * (or null), then again on every sign-in/sign-out. Returns an
-   * unsubscribe function — same contract as Firebase's onAuthStateChanged.
-   */
   function onAuthStateChanged(cb) {
     listeners.push(cb);
     try { cb(currentUser); } catch (err) { console.error('rhythm space: auth listener error', err); }
@@ -138,8 +82,7 @@ window.RymAuth = (() => {
     return currentUser;
   }
 
-  /** Create a new local account and sign in as it. */
-  async function signUp(email, password, displayName) {
+  async function signUp(email, password, displayName, primaryInstrument) {
     const norm = String(email || '').trim().toLowerCase();
     if (!norm || !norm.includes('@')) throw new Error('Enter a valid email address.');
     if (!password || password.length < 6) throw new Error('Password must be at least 6 characters.');
@@ -153,7 +96,8 @@ window.RymAuth = (() => {
       email: norm,
       passHash: _weakHash(password),
       displayName: (displayName || '').trim() || norm.split('@')[0],
-      createdAt: Date.now()
+      primaryInstrument: primaryInstrument || 'piano',
+      createdAt: Date.now(),
     };
     users[uid] = rec;
     _saveUsers(users);
@@ -164,10 +108,55 @@ window.RymAuth = (() => {
     return currentUser;
   }
 
-  /** Sign in to an existing local account. */
-  async function signIn(email, password) {
+  function updatePrimaryInstrument(primaryInstrument) {
+    if (!currentUser || !primaryInstrument) return;
     const users = _loadUsers();
-    const rec = _findByEmail(users, email);
+    if (!users[currentUser.uid]) return;
+    users[currentUser.uid].primaryInstrument = primaryInstrument;
+    _saveUsers(users);
+    currentUser = _publicUser(users[currentUser.uid]);
+    _notify();
+  }
+
+  function updateProfile(updates) {
+    if (!currentUser) throw new Error('You must be signed in.');
+    const users = _loadUsers();
+    const rec = users[currentUser.uid];
+    if (!rec) throw new Error('Account record not found.');
+
+    if (updates.displayName !== undefined) {
+      rec.displayName = String(updates.displayName || '').trim() || rec.email.split('@')[0];
+    }
+    if (updates.primaryInstrument !== undefined) {
+      rec.primaryInstrument = updates.primaryInstrument;
+    }
+    if (updates.musicStyle !== undefined) {
+      rec.musicStyle = String(updates.musicStyle || '').trim();
+    }
+    _saveUsers(users);
+    currentUser = _publicUser(rec);
+    _notify();
+    return currentUser;
+  }
+
+  async function changePassword(currentPassword, newPassword) {
+    if (!currentUser) throw new Error('You must be signed in.');
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters.');
+    }
+    const users = _loadUsers();
+    const rec = users[currentUser.uid];
+    if (!rec) throw new Error('Account record not found.');
+    if (rec.passHash !== _weakHash(currentPassword)) {
+      throw new Error('Current password does not match.');
+    }
+    rec.passHash = _weakHash(newPassword);
+    _saveUsers(users);
+    return true;
+  }
+
+  async function signIn(email, password) {
+    const rec = _findByEmail(_loadUsers(), email);
     if (!rec || rec.passHash !== _weakHash(password)) {
       throw new Error('Incorrect email or password.');
     }
@@ -191,6 +180,9 @@ window.RymAuth = (() => {
     signUp,
     signIn,
     signOut,
-    get currentUser() { return currentUser; }
+    updatePrimaryInstrument,
+    updateProfile,
+    changePassword,
+    get currentUser() { return currentUser; },
   };
 })();

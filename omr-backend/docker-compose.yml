@@ -4,5 +4,35 @@ services:
     ports:
       - "7860:7860"
     restart: unless-stopped
-    # No `deploy: resources: reservations: devices:` GPU block here on
-    # purpose — Audiveris is CPU-only, nothing to pass through.
+    environment:
+      - JAVA_TOOL_OPTIONS=-Djava.awt.headless=true -Xmx1536m
+      - OMR_MAX_WORKERS=1
+      - OMR_OEMER_URL=http://omr-oemer:7861/predict
+      - OMR_HOMR_URL=http://omr-homr:7861/predict
+    depends_on:
+      omr-oemer:
+        condition: service_healthy
+      omr-homr:
+        condition: service_healthy
+
+  omr-oemer:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+      args:
+        ENGINE: oemer
+    restart: unless-stopped
+    gpus: all
+    expose:
+      - "7861"
+
+  omr-homr:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+      args:
+        ENGINE: homr
+    restart: unless-stopped
+    gpus: all
+    expose:
+      - "7861"

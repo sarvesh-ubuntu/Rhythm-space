@@ -1,7 +1,9 @@
-# No `spaces`, no GPU-flavored onnxruntime, no oemer — Audiveris is a
-# separate Java process (see Dockerfile) that this app shells out to, the
-# same way it used to shell out to oemer. Only the actual Python-side
-# needs remain here.
+# Dependencies for the Audiveris API and adapter. Oemer and homr are
+# installed in isolated GPU-capable containers (see Dockerfile.engine).
 gradio>=5.0.0,<6.0.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
 pdf2image>=1.16.3
 pillow>=10.0.0
+python-multipart>=0.0.9
+requests>=2.31.0,<3.0.0

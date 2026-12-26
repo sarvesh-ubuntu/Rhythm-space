@@ -12,7 +12,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Rhythm space — Music Workspace</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=EB+Garamond:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
 <!-- Bravura SMuFL font, bundled in fonts/. The engine uses SMuFL codepoints
      (U+E050 gClef, U+E062 fClef) and falls back to Times New Roman until
      Bravura finishes loading (see app.js font-loading block + engine.js
@@ -37,6 +38,7 @@
 }
 </style>
 <link rel="stylesheet" href="css/style.css">
+<script src="js/theme.js"></script>
 </head>
 <body>
 <script src="js/auth.js"></script>
@@ -51,13 +53,15 @@
 
 <!-- ── Header ─────────────────────────────────────────────────── -->
 <header class="header">
-  <div class="logo">
+  <a class="logo" href="index.html" title="Rhythm Space Dashboard">
     <span class="logo-mark" aria-hidden="true">R</span>
-    <span class="logo-text">Rhythm space <em>/ music workspace</em></span>
-  </div>
+    <span class="logo-text">Rhythm Space <em>/ workspace</em></span>
+  </a>
 
   <div class="title-field">
-    <span class="title-icon" aria-hidden="true">✎</span>
+    <span class="title-icon" aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    </span>
     <input id="comp-title" type="text" placeholder="Untitled Composition"
            maxlength="80" spellcheck="false" autocomplete="off">
   </div>
@@ -70,14 +74,14 @@
         <span id="cat-btn-label">Piano</span>
       </button>
 
-      <select id="sel-clef" class="sel">
-        <option value="treble">Treble</option>
-        <option value="bass">Bass</option>
-        <option value="alto">Alto</option>
-        <option value="tenor">Tenor</option>
+      <select id="sel-clef" class="sel" title="Staff Clef">
+        <option value="treble">𝄞 Treble</option>
+        <option value="bass">𝄢 Bass</option>
+        <option value="alto">𝄡 Alto</option>
+        <option value="tenor">𝄡 Tenor</option>
       </select>
 
-      <select id="sel-timesig" class="sel">
+      <select id="sel-timesig" class="sel" title="Time Signature">
         <option value="4/4">4/4</option><option value="3/4">3/4</option>
         <option value="2/4">2/4</option><option value="2/2">2/2</option>
         <option value="6/8">6/8</option><option value="9/8">9/8</option>
@@ -87,8 +91,12 @@
     </div>
 
     <div class="tb-group tb-group-icons">
-      <button class="icon-btn" id="btn-undo" title="Undo (⌘Z)">↶</button>
-      <button class="icon-btn" id="btn-redo" title="Redo (⌘⇧Z)">↷</button>
+      <button class="icon-btn" id="btn-undo" title="Undo (⌘Z / Ctrl+Z)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-redo" title="Redo (⌘⇧Z / Ctrl+Y)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+      </button>
     </div>
 
     <div class="tb-group">
@@ -100,41 +108,44 @@
 
     <div class="tb-group">
       <button class="btn btn-sm" id="btn-import-xml" title="Import MusicXML file">Import XML</button>
-      <button class="btn btn-sm btn-primary" id="btn-scan-omr" title="Scan sheet music image/PDF via OMR">Scan Sheet (OMR)</button>
+      <button class="btn btn-sm btn-primary" id="btn-scan-omr" title="Scan sheet music image/PDF via OMR">Scan OMR</button>
       <button class="btn btn-sm" id="btn-export-xml" title="Export as MusicXML">Export XML</button>
     </div>
 
     <div class="tb-group tb-group-icons">
-      <button class="icon-btn" id="btn-hotkeys" title="Keyboard shortcuts">?</button>
+      <button class="icon-btn" id="btn-hotkeys" title="Shortcuts &amp; Workflow Guide (?)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </button>
     </div>
 
   </div>
 
   <div class="header-user">
-    <a class="btn" href="index.html" title="Back to dashboard">⌂ Dashboard</a>
-    <span class="user-name" id="header-user-name"></span>
-    <button class="btn" id="btn-signout" title="Sign out">Sign Out</button>
+    <button class="theme-toggle-btn icon-btn" id="btn-theme-toggle" title="Toggle Light/Dark Theme" aria-label="Toggle Theme" style="font-size:14px;width:30px;height:30px;">☀️</button>
+    <a class="btn btn-sm" href="index.html" title="Back to dashboard">Dashboard</a>
+    <a class="user-name" id="header-user-name" href="index.html?tab=user" title="View user profile &amp; settings" style="text-decoration:none;cursor:pointer;"></a>
+    <button class="btn btn-sm" id="btn-signout" title="Sign out">Sign Out</button>
   </div>
 </header>
 
-<!-- ── Status bar ─────────────────────────────────────────────── -->
+<!-- ── Status bar / Studio HUD ─────────────────────────────────── -->
 <div class="status-bar">
-  <div class="si">Octave <span class="sv" id="sv-octave">4</span></div>
-  <div class="si">Dur <span class="sv" id="sv-dur">Quarter</span></div>
-  <div class="si">Instr <span class="sv" id="sv-inst">Piano</span></div>
-  <div class="si">Clef <span class="sv" id="sv-clef">Treble</span></div>
-  <div class="si">Time <span class="sv" id="sv-timesig">4/4</span></div>
-  <div class="si">Key <span class="sv" id="sv-key">C</span></div>
-  <div class="si">Events <span class="sv" id="sv-count">0</span></div>
-  <div class="si">Parts <span class="sv" id="sv-parts">1</span></div>
-  <div class="si" id="si-staccato">Stacc <span class="sv" id="sv-staccato">OFF</span></div>
-  <div class="si" id="si-note" style="margin-left:auto;border-right:none;font-style:italic"></div>
+  <div class="si" title="Active Duration">Dur <span class="sv" id="sv-dur">Quarter</span></div>
+  <div class="si" title="Active Octave (⇧↑/↓)">Octave <span class="sv" id="sv-octave">4</span></div>
+  <div class="si" title="Active Part Instrument">Part <span class="sv" id="sv-inst">Piano</span></div>
+  <div class="si" title="Active Clef">Clef <span class="sv" id="sv-clef">Treble</span></div>
+  <div class="si" title="Key Signature">Key <span class="sv" id="sv-key">C</span></div>
+  <div class="si" title="Time Signature">Time <span class="sv" id="sv-timesig">4/4</span></div>
+  <div class="si" title="Total Events">Events <span class="sv" id="sv-count">0</span></div>
+  <div class="si" title="Total Parts">Parts <span class="sv" id="sv-parts">1</span></div>
+  <div class="si" id="si-staccato" title="Staccato Mode">Stacc <span class="sv" id="sv-staccato">OFF</span></div>
+  <div class="si" id="si-note" style="margin-left:auto;"></div>
 </div>
 
 <!-- ── Workspace ──────────────────────────────────────────────── -->
-<div class="editor-disclaimer">
-  Cloud sync is rolling out now. Keep exported backups of anything
-  important, because browser storage and autosave are still best effort.
+<div class="editor-disclaimer" id="editor-disclaimer">
+  <span class="disclaimer-text"><span class="btw-pill" style="margin-right:6px;">btw</span> Student prototype: autosaves are browser-local. Remember to export copies of your favorite pieces!</span>
+  <button type="button" class="disclaimer-close" id="btn-close-disclaimer" title="Dismiss notice" aria-label="Dismiss notice">✕</button>
 </div>
 
 <div class="workspace">
@@ -157,6 +168,15 @@
       <button class="tool-btn" id="btn-insert"   data-menu="insert-menu">Insert</button>
       <button class="tool-btn" id="btn-score"    data-menu="score-menu">Score</button>
       <button class="tool-btn" id="btn-instmarks">Inst. Marks</button>
+    </div>
+
+    <div class="cmd-sep"></div>
+
+    <div class="cmd-group">
+      <button class="tool-btn sc-launch-btn" id="btn-second-chair" title="Second Chair AI Assistant (Ctrl/⌘+K)">
+        <span class="sc-spark" aria-hidden="true">✦</span> Second Chair
+        <span class="sc-badge" id="sc-issue-badge" hidden>0</span>
+      </button>
     </div>
 
     <div class="cmd-group playback-group">
@@ -332,23 +352,150 @@
     </div>
   </div>
 
-  <!-- Staff / paper area -->
-  <div class="staff-area" id="staff-area">
-    <div class="paper" id="paper">
-      <canvas id="staff-canvas"></canvas>
+  <!-- Workspace body: Staff area + Second Chair AI Drawer -->
+  <div class="workspace-body" id="workspace-body">
+    <!-- Staff / paper area -->
+    <div class="staff-area" id="staff-area">
+      <div class="paper" id="paper">
+        <canvas id="staff-canvas"></canvas>
+
+        <!-- Floating Note Ornamentation Inspector ("Coloring your font with the mouse") -->
+        <div class="note-inspector" id="note-inspector" role="toolbar" aria-label="Note Ornamentation Bar">
+          <span class="ni-badge" id="ni-badge">C4</span>
+
+          <!-- Common Articulations -->
+          <div class="ni-group" title="Articulations">
+            <button type="button" class="ni-btn" data-ni-art="staccato" title="Staccato (·)">·</button>
+            <button type="button" class="ni-btn" data-ni-art="accent" title="Accent (&gt;)">&gt;</button>
+            <button type="button" class="ni-btn" data-ni-art="tenuto" title="Tenuto (–)">–</button>
+            <button type="button" class="ni-btn" data-ni-art="fermata" title="Fermata (𝄐)">𝄐</button>
+            <button type="button" class="ni-btn" data-ni-art="trill" title="Trill (tr)">tr</button>
+          </div>
+
+          <div class="ni-sep"></div>
+
+          <!-- Ties & Slurs -->
+          <div class="ni-group" title="Ties &amp; Slurs">
+            <button type="button" class="ni-btn" id="ni-btn-tie" data-ni-action="tie" title="Tie note (T)">⌢</button>
+            <button type="button" class="ni-btn" id="ni-btn-slur" data-ni-action="slur" title="Slur mode (S)">⌒</button>
+          </div>
+
+          <div class="ni-sep"></div>
+
+          <!-- Quick Dynamics -->
+          <div class="ni-group" title="Dynamics">
+            <button type="button" class="ni-btn ni-dyn" data-ni-dyn="pp"><em>pp</em></button>
+            <button type="button" class="ni-btn ni-dyn" data-ni-dyn="p"><em>p</em></button>
+            <button type="button" class="ni-btn ni-dyn" data-ni-dyn="mp"><em>mp</em></button>
+            <button type="button" class="ni-btn ni-dyn" data-ni-dyn="mf"><em>mf</em></button>
+            <button type="button" class="ni-btn ni-dyn" data-ni-dyn="f"><em>f</em></button>
+            <button type="button" class="ni-btn ni-dyn" data-ni-dyn="ff"><em>ff</em></button>
+          </div>
+
+          <div class="ni-sep"></div>
+
+          <!-- Quick Pitch / Accidental / Rhythm & Delete -->
+          <div class="ni-group" title="Pitch &amp; Rhythm">
+            <button type="button" class="ni-btn" data-ni-tweak="sharp" title="Sharp (♯)">♯</button>
+            <button type="button" class="ni-btn" data-ni-tweak="flat" title="Flat (♭)">♭</button>
+            <button type="button" class="ni-btn" data-ni-tweak="natural" title="Natural (♮)">♮</button>
+            <button type="button" class="ni-btn" data-ni-tweak="dot" title="Toggle Dotted">·</button>
+            <button type="button" class="ni-btn ni-del" data-ni-tweak="delete" title="Delete note (⌫)">✕</button>
+          </div>
+        </div>
+
+      </div>
     </div>
-  </div>
+
+    <!-- Second Chair AI Drawer -->
+    <aside class="sc-drawer" id="sc-drawer" aria-label="Second Chair AI Assistant" hidden>
+      <div class="sc-header">
+        <div class="sc-title-wrap">
+          <span class="sc-spark" aria-hidden="true">✦</span>
+          <div>
+            <div class="sc-title">Second Chair</div>
+            <div class="sc-subtitle" id="sc-engine-label">Theory Engine · Live</div>
+          </div>
+        </div>
+        <div class="sc-header-actions">
+          <button type="button" class="icon-btn sc-icon-btn" id="sc-btn-autocorrect" title="Run Autocorrect scan">✓</button>
+          <button type="button" class="icon-btn sc-icon-btn" id="sc-btn-settings" title="AI Provider Settings">⚙</button>
+          <button type="button" class="icon-btn sc-icon-btn" id="sc-btn-close" title="Close Second Chair (Esc)">✕</button>
+        </div>
+      </div>
+
+      <!-- Optional AI Provider Settings (collapsible) -->
+      <div class="sc-settings" id="sc-settings" hidden>
+        <div class="sc-settings-title">AI Engine</div>
+        <label class="sc-field">
+          <span>Provider</span>
+          <select id="sc-provider" class="sel-sm">
+            <option value="local">Built-in Theory Engine (Offline / Free)</option>
+            <option value="server">Workspace Cloud AI (if configured)</option>
+            <option value="gemini">Google Gemini API (BYOK)</option>
+            <option value="openai">OpenAI-Compatible API (BYOK)</option>
+          </select>
+        </label>
+        <div id="sc-byok-fields" hidden>
+          <label class="sc-field">
+            <span>API Key</span>
+            <input type="password" id="sc-api-key" class="sel-sm" placeholder="Paste API key (stored locally)" autocomplete="off">
+          </label>
+          <label class="sc-field">
+            <span>Model</span>
+            <input type="text" id="sc-model" class="sel-sm" placeholder="e.g. gemini-2.5-flash or gpt-4o-mini">
+          </label>
+          <label class="sc-field" id="sc-endpoint-row" hidden>
+            <span>Endpoint URL</span>
+            <input type="text" id="sc-endpoint" class="sel-sm" placeholder="https://api.openai.com/v1/chat/completions">
+          </label>
+        </div>
+        <div class="sc-settings-actions">
+          <button type="button" class="btn btn-sm btn-primary" id="sc-save-settings">Save</button>
+        </div>
+      </div>
+
+      <!-- Live Canvas Analysis Card -->
+      <div class="sc-context-card" id="sc-context-card">
+        <div class="sc-context-head">
+          <span class="sc-context-mode" id="sc-context-mode">Inspecting canvas…</span>
+          <button type="button" class="btn btn-sm" id="sc-btn-refresh" title="Re-analyze canvas">↻</button>
+        </div>
+        <div class="sc-context-summary" id="sc-context-summary"></div>
+        <div class="sc-autocorrect-bar" id="sc-autocorrect-bar" hidden>
+          <div class="sc-ac-info" id="sc-ac-info"></div>
+          <button type="button" class="btn btn-sm btn-primary" id="sc-ac-fix-all">Auto-fix all</button>
+        </div>
+        <div class="sc-ac-list" id="sc-ac-list" hidden></div>
+      </div>
+
+      <!-- Quick Action Chips -->
+      <div class="sc-chips" id="sc-chips"></div>
+
+      <!-- Conversation / Edit Log -->
+      <div class="sc-messages" id="sc-messages"></div>
+
+      <!-- Prompt Input -->
+      <form class="sc-input-wrap" id="sc-form">
+        <textarea id="sc-input" class="sc-input" rows="2" placeholder="Tell Second Chair what to write, edit, or touch up…"></textarea>
+        <div class="sc-input-footer">
+          <span class="sc-hint">Enter to send · Shift+Enter newline</span>
+          <button type="submit" class="btn btn-primary btn-sm" id="sc-send">Send</button>
+        </div>
+      </form>
+    </aside>
+  </div><!-- /workspace-body -->
 
 </div><!-- /workspace -->
 
 <!-- ── Help bar ─────────────────────────────────────────────────── -->
 <div class="help-bar">
-  <div class="hg"><span class="hl">Notes</span><div class="hi"><kbd>A</kbd>–<kbd>G</kbd></div><div class="hi"><kbd>#</kbd>+note ♯</div><div class="hi"><kbd>-</kbd>+note ♭</div><div class="hi"><kbd>=</kbd>+note ♮</div><div class="hi"><kbd>Space</kbd> rest</div><div class="hi"><kbd>⌫</kbd> del</div></div>
-  <div class="hg"><span class="hl">Pitch</span><div class="hi"><kbd>↑↓</kbd> half-step</div><div class="hi"><kbd>←→</kbd> cursor</div></div>
-  <div class="hg"><span class="hl">Octave</span><div class="hi"><kbd>⇧↑↓</kbd> ±oct</div><div class="hi"><kbd>⌘↑↓</kbd> ±oct</div></div>
-  <div class="hg"><span class="hl">Duration</span><div class="hi"><kbd>4</kbd>=♩ <kbd>5</kbd>=♩· <kbd>6</kbd>=𝅗𝅥</div><div class="hi"><kbd>3</kbd>=♪ <kbd>2</kbd>=𝅘𝅥𝅯 <kbd>1</kbd>=𝅘𝅥𝅰</div><div class="hi"><kbd>7</kbd>=triplet</div><div class="hi"><kbd>N</kbd> cycle</div><div class="hi"><kbd>⇧D</kbd> dot</div></div>
-  <div class="hg"><span class="hl">Marks</span><div class="hi"><kbd>.</kbd> stacc</div><div class="hi"><kbd>,</kbd> accent</div><div class="hi"><kbd>\</kbd> fermata</div><div class="hi"><kbd>`</kbd> tie</div><div class="hi"><kbd>S</kbd> slur</div></div>
-  <div class="hg"><span class="hl">Edit</span><div class="hi"><kbd>⌘Z</kbd> undo</div><div class="hi"><kbd>⌘S</kbd> save</div><div class="hi"><kbd>F5</kbd> play</div><div class="hi"><a href="shortcuts.html" target="_blank" style="color:inherit;opacity:.7">Full ref ↗</a></div></div>
+  <div class="hg"><span class="hl">Compose (95%)</span><div class="hi"><kbd>A</kbd>–<kbd>G</kbd> note</div><div class="hi"><kbd>⇧A-G</kbd> chord</div><div class="hi"><kbd>Space</kbd> rest</div><div class="hi"><kbd>⌫</kbd> del</div></div>
+  <div class="hg"><span class="hl">Rhythm</span><div class="hi"><kbd>4</kbd>=♩ <kbd>5</kbd>=𝅗𝅥 <kbd>6</kbd>=𝅝</div><div class="hi"><kbd>3</kbd>=♪ <kbd>2</kbd>=𝅘𝅥𝅯</div><div class="hi"><kbd>.</kbd> dot</div><div class="hi"><kbd>7</kbd> triplet</div></div>
+  <div class="hg"><span class="hl">Pitch</span><div class="hi"><kbd>↑↓</kbd> half-step</div><div class="hi"><kbd>⇧↑↓</kbd> ±oct</div><div class="hi"><kbd>#</kbd><kbd>-</kbd><kbd>=</kbd> acc</div></div>
+  <div class="hg"><span class="hl">Navigate</span><div class="hi"><kbd>←→</kbd> note</div><div class="hi"><kbd>⌘←→</kbd> measure</div><div class="hi"><kbd>Tab</kbd> part</div></div>
+  <div class="hg"><span class="hl">Ornament (Mouse)</span><div class="hi">Click note to color &amp; style</div></div>
+  <div class="hg"><span class="hl">Transport</span><div class="hi"><kbd>P</kbd>/<kbd>F5</kbd> play</div><div class="hi"><kbd>⌘Z</kbd> undo</div><div class="hi"><a href="shortcuts.html" target="_blank" style="color:var(--accent-bright);text-decoration:none">Guide ↗</a></div></div>
 </div>
 
 <!-- ── Modals ─────────────────────────────────────────────────── -->
@@ -544,66 +691,78 @@
     <h3>Keyboard Shortcuts <a href="shortcuts.html" target="_blank" style="font-size:12px;font-weight:normal;color:var(--ink-muted);margin-left:10px;">Full reference ↗</a></h3>
     <div class="hk-grid">
       <div class="hk-section">
-        <h4>Notes</h4>
-        <div class="hk-row"><kbd>A</kbd>–<kbd>G</kbd><span>Insert note (key signature applied automatically)</span></div>
-        <div class="hk-row"><kbd>#</kbd> then note<span>Force sharp (e.g. # then E → E♯)</span></div>
-        <div class="hk-row"><kbd>-</kbd> then note<span>Force flat (e.g. - then E → E♭)</span></div>
-        <div class="hk-row"><kbd>=</kbd> then note<span>Force natural (e.g. = then E → E♮)</span></div>
-        <div class="hk-row"><kbd>Space</kbd><span>Insert rest</span></div>
-        <div class="hk-row"><kbd>⌫</kbd><span>Delete note/event</span></div>
-        <h4>Pitch &amp; Cursor</h4>
-        <div class="hk-row"><kbd>↑</kbd> <kbd>↓</kbd><span>Raise / lower by chromatic half-step</span></div>
-        <div class="hk-row" style="font-size:10.5px;color:var(--ink-muted);padding-left:6px;line-height:1.6">
-          Enharmonic spelling follows key signature.<br>
-          E.g. in E♭ major: ↓ from E gives E♭, not D♯.
-        </div>
-        <div class="hk-row"><kbd>←</kbd> <kbd>→</kbd><span>Move cursor</span></div>
-        <h4>Octave</h4>
-        <div class="hk-row"><kbd>⇧↑</kbd> <kbd>⇧↓</kbd><span>Octave up / down</span></div>
-        <div class="hk-row"><kbd>⌘↑</kbd> <kbd>⌘↓</kbd><span>Octave up / down (Ctrl on Windows)</span></div>
-        <div class="hk-row" style="font-size:10.5px;color:var(--ink-muted);padding-left:6px;line-height:1.6">
-          Smart octave: new notes auto-pick the octave closest to the previous note.
-        </div>
+        <h4>Keyboard Composition (95%)</h4>
+        <div class="hk-row"><kbd>A</kbd>–<kbd>G</kbd><span>Insert note (smart key signature &amp; contour octave)</span></div>
+        <div class="hk-row"><kbd>⇧A</kbd>–<kbd>⇧G</kbd><span>Instant chord entry — adds pitch to current chord</span></div>
+        <div class="hk-row"><kbd>Space</kbd> / <kbd>0</kbd><span>Insert rest of active duration</span></div>
+        <div class="hk-row"><kbd>⌫</kbd><span>Delete note/event before cursor</span></div>
+        <div class="hk-row"><kbd>↑</kbd> <kbd>↓</kbd><span>Raise / lower chromatic half-step (audition sound)</span></div>
+        <div class="hk-row"><kbd>⇧↑</kbd> <kbd>⇧↓</kbd> / <kbd>⌘↑</kbd> <kbd>⌘↓</kbd><span>Octave up / down</span></div>
+        <div class="hk-row"><kbd>#</kbd> / <kbd>-</kbd> / <kbd>=</kbd><span>Force sharp / flat / natural</span></div>
+        <div class="hk-row"><kbd>←</kbd> <kbd>→</kbd><span>Move cursor by note</span></div>
+        <div class="hk-row"><kbd>⌘←</kbd> <kbd>⌘→</kbd><span>Jump by measure</span></div>
+        <div class="hk-row"><kbd>Home</kbd> / <kbd>End</kbd><span>Jump to start / end of score</span></div>
+        <div class="hk-row"><kbd>Tab</kbd><span>Switch to next part</span></div>
       </div>
       <div class="hk-section">
-        <h4>Duration — plain number keys</h4>
-        <div class="hk-row"><kbd>6</kbd><span>Whole note</span></div>
-        <div class="hk-row"><kbd>5</kbd><span>Half note</span></div>
-        <div class="hk-row"><kbd>4</kbd><span>Quarter note</span></div>
-        <div class="hk-row"><kbd>3</kbd><span>Eighth note</span></div>
-        <div class="hk-row"><kbd>2</kbd><span>Sixteenth note</span></div>
-        <div class="hk-row"><kbd>1</kbd><span>Thirty-second note</span></div>
-        <div class="hk-row"><kbd>7</kbd><span>Quarter triplet</span></div>
-        <div class="hk-row"><kbd>N</kbd><span>Cycle to next shorter duration</span></div>
-        <div class="hk-row"><kbd>⇧N</kbd><span>Cycle to next longer duration</span></div>
-        <div class="hk-row"><kbd>⇧D</kbd><span>Toggle dotted</span></div>
-        <h4>Articulations</h4>
-        <div class="hk-row"><kbd>.</kbd><span>Staccato</span></div>
-        <div class="hk-row"><kbd>,</kbd><span>Accent</span></div>
-        <div class="hk-row"><kbd>;</kbd><span>Tenuto</span></div>
-        <div class="hk-row"><kbd>\</kbd><span>Fermata</span></div>
-        <div class="hk-row"><kbd>`</kbd><span>Tie</span></div>
-        <div class="hk-row"><kbd>S</kbd><span>Slur (click 2 notes)</span></div>
-        <div class="hk-row"><kbd>'</kbd><span>Trill</span></div>
-        <h4>Insert</h4>
-        <div class="hk-row"><kbd>K</kbd><span>Key signature</span></div>
-        <div class="hk-row"><kbd>T</kbd><span>Time signature</span></div>
-        <div class="hk-row"><kbd>L</kbd><span>Clef change</span></div>
-        <div class="hk-row"><kbd>M</kbd><span>Dynamic</span></div>
-        <div class="hk-row"><kbd>R</kbd><span>Rehearsal mark</span></div>
-        <div class="hk-row"><kbd>[</kbd> <kbd>]</kbd><span>Repeat barlines</span></div>
-        <div class="hk-row"><kbd>Alt+1–8</kbd><span>Quick dynamics pp · p · mp · mf · f · ff · fff · sfz</span></div>
-        <h4>Edit / Global</h4>
+        <h4>Duration &amp; Rhythm</h4>
+        <div class="hk-row"><kbd>6</kbd><span>Whole note (𝅝)</span></div>
+        <div class="hk-row"><kbd>5</kbd><span>Half note (𝅗𝅥)</span></div>
+        <div class="hk-row"><kbd>4</kbd><span>Quarter note (♩)</span></div>
+        <div class="hk-row"><kbd>3</kbd><span>Eighth note (♪)</span></div>
+        <div class="hk-row"><kbd>2</kbd><span>Sixteenth note (𝅘𝅥𝅯)</span></div>
+        <div class="hk-row"><kbd>1</kbd><span>Thirty-second note (𝅘𝅥𝅰)</span></div>
+        <div class="hk-row"><kbd>7</kbd> / <kbd>⌘3</kbd><span>Quarter triplet</span></div>
+        <div class="hk-row"><kbd>.</kbd> / <kbd>⇧D</kbd><span>Toggle dotted note (active or selected)</span></div>
+        <div class="hk-row"><kbd>N</kbd> / <kbd>⇧N</kbd><span>Cycle shorter / longer duration</span></div>
+        <h4>Mouse Ornamentation ("Coloring Font")</h4>
+        <div class="hk-row"><kbd>Click</kbd><span>Select note &amp; open Floating Ornament Inspector</span></div>
+        <div class="hk-row"><kbd>Right Click</kbd><span>Open inspector directly at mouse cursor</span></div>
+        <div class="hk-row"><kbd>T</kbd> / <kbd>`</kbd><span>Toggle tie to next note</span></div>
+        <div class="hk-row"><kbd>S</kbd><span>Slur mode (click start then end note)</span></div>
+        <div class="hk-row"><kbd>P</kbd> / <kbd>F5</kbd> / <kbd>⌘Space</kbd><span>Play / Stop playback</span></div>
         <div class="hk-row"><kbd>⌘Z</kbd> / <kbd>⌘⇧Z</kbd><span>Undo / Redo</span></div>
-        <div class="hk-row"><kbd>⌘S</kbd><span>Save</span></div>
-        <div class="hk-row"><kbd>Tab</kbd><span>Switch to next part</span></div>
-        <div class="hk-row"><kbd>F5</kbd><span>Play / Stop</span></div>
+        <div class="hk-row"><kbd>⌘S</kbd><span>Save score</span></div>
+      </div>
+    </div>
         <div class="hk-row"><kbd>Esc</kbd><span>Close menus / cancel prefix</span></div>
       </div>
     </div>
     <div class="modal-actions">
       <button class="btn" data-close-modal="modal-hotkeys">Close</button>
       <a href="shortcuts.html" target="_blank" class="btn btn-primary" style="text-decoration:none">Open full reference</a>
+    </div>
+  </div>
+</div>
+
+<!-- OMR result review -->
+<div class="modal-overlay" id="modal-omr-comparison">
+  <div class="modal omr-comparison-modal">
+    <h3>Your transcription is ready</h3>
+    <div id="omr-comparison-summary" class="omr-comparison-summary"></div>
+    <div class="modal-row">
+      <label for="omr-engine-select">Version</label>
+      <select id="omr-engine-select"></select>
+    </div>
+    <details class="omr-technical-details">
+      <summary>Show model details</summary>
+      <p id="omr-technical-summary"></p>
+      <div id="omr-engine-status"></div>
+    </details>
+    <div class="modal-actions">
+      <button class="btn" id="cancel-omr-import">Cancel</button>
+      <button class="btn btn-primary" id="confirm-omr-import">Import this version</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-omr-error">
+  <div class="modal omr-error-modal" role="alertdialog" aria-labelledby="omr-error-title">
+    <h3 id="omr-error-title">OMR Scan Failed</h3>
+    <p>The scan could not produce a transcription. This diagnostic stays open until you close it.</p>
+    <pre id="omr-error-detail" class="omr-error-detail"></pre>
+    <div class="modal-actions">
+      <button class="btn btn-primary" data-close-modal="modal-omr-error">Close</button>
     </div>
   </div>
 </div>
@@ -615,15 +774,30 @@
      window.VexFlow as a fallback) — if you bump this version and notation
      stops rendering, check the console warning from engine.js's _vf(). -->
 <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js" crossorigin="anonymous"></script>
-<script src="js/engine.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/engine.js?v=6.13-notation"></script>
 <script src="js/playback.js"></script>
 <script src="js/musicxml.js"></script>
 <script src="js/sheets-api.js"></script>
+<script src="js/second-chair.js"></script>
 <script src="js/app.js"></script>
 
 <script>
   // Wire the btn-add-part-2 in parts menu
   document.getElementById('btn-add-part-2').addEventListener('click', () => openAddPartModal());
+
+  // Disclaimer dismissal
+  const disc = document.getElementById('editor-disclaimer');
+  const closeBtn = document.getElementById('btn-close-disclaimer');
+  if (localStorage.getItem('rym_hide_disclaimer') === '1') {
+    if (disc) disc.hidden = true;
+  }
+  if (closeBtn && disc) {
+    closeBtn.addEventListener('click', () => {
+      disc.hidden = true;
+      localStorage.setItem('rym_hide_disclaimer', '1');
+    });
+  }
 
   // Register PWA service worker
   if ('serviceWorker' in navigator) {

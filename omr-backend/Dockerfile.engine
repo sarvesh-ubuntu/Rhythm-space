@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+
+FROM python:3.12-slim
+
+ARG ENGINE
+ARG HOMR_REVISION=2d7e8c3b500ab9af10e579bebab8c0d9e551eb71
+ENV OMR_ENGINE=${ENGINE}
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgomp1 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+RUN pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" \
+        "python-multipart>=0.0.9"
+
+# homr declares the CPU onnxruntime package; the GPU distribution supplies
+# a CUDA execution provider in the current source revision.
+RUN if [ "$ENGINE" = "homr" ]; then \
+        apt-get update && apt-get install -y --no-install-recommends git && \
+        rm -rf /var/lib/apt/lists/* && \
+        pip install --no-cache-dir \
+            "homr[cuda] @ git+https://github.com/liebharc/homr.git@${HOMR_REVISION}" \
+            "onnxruntime-gpu[cuda,cudnn]>=1.24.1,<1.27"; \
+    elif [ "$ENGINE" = "oemer" ]; then \
+        pip install --no-cache-dir \
+            "oemer==0.1.8" "numpy>=2,<2.3" "opencv-python-headless==4.12.0.88" \
+            "onnxruntime-gpu[cuda,cudnn]>=1.24.1,<1.27" && \
+        python -c 'import cv2, numpy as np; image=np.zeros((100,300),dtype=np.uint8); cv2.line(image,(5,25),(295,25),255,2); lines=cv2.HoughLinesP(image,1,np.pi/180,50,None,10,20); assert lines is None or np.asarray(lines[0]).ndim == 2, f"Unexpected HoughLinesP output shape: {None if lines is None else lines.shape}"' && \
+        python -c 'from pathlib import Path; import urllib.request; from oemer import MODULE_PATH; root=Path(MODULE_PATH)/"checkpoints"; files=[("unet_big","model.onnx","1st_model.onnx"),("seg_net","model.onnx","2nd_model.onnx")]; [(root/folder).mkdir(parents=True,exist_ok=True) for folder,_,_ in files]; [urllib.request.urlretrieve("https://github.com/BreezeWhite/oemer/releases/download/checkpoints/"+source,root/folder/target) for folder,target,source in files]'; \
+    else \
+        echo "Unsupported ENGINE: $ENGINE" >&2; exit 1; \
+    fi && \
+    python -c 'import glob,site; paths=glob.glob(site.getsitepackages()[0]+"/nvidia/*/lib"); open("/etc/ld.so.conf.d/nvidia-cuda.conf","w").write("\n".join(paths))' && \
+    ldconfig && \
+    if [ "$ENGINE" = "homr" ]; then homr --gpu force --init; fi
+
+COPY engine_service.py .
+
+EXPOSE 7861
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7861/healthz', timeout=3)"
+
+CMD ["uvicorn", "engine_service:app", "--host", "0.0.0.0", "--port", "7861"]

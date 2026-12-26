@@ -1,21 +1,8 @@
-/**
- * rhythm space — App Controller
- * Clean rewrite: proper state, event delegation, no inline handlers.
- */
 'use strict';
 
 const E = window.MusicEngine;
 const CLOUD_SHEET_ID_KEY = 'rymspace.currentSheetId.v1';
 
-// ── Constants ────────────────────────────────────────────────────
-
-// ── Categories ───────────────────────────────────────────────────
-// v10: parts no longer pick an "instrument" from a fixed list of ~25.
-// Instead a part has a free-text `name` (purely cosmetic — "2nd Violin",
-// "Cello II", whatever the user wants to call it) and a `category`, which
-// selects which physics model in playback.js's RCP plays it. CATEGORIES
-// holds the display metadata (default clef, whether it takes a capo/pedal)
-// that used to live per-instrument in INSTRUMENTS.
 const CATEGORIES = {
   'bowed-strings':       { label:'Violin Family',        clef:'treble', pedal:false, capo:false, bowing:true,  grace:true  },
   'plucked-strings':     { label:'Guitar Family',        clef:'treble', pedal:false, capo:true,  bowing:false, grace:true  },
@@ -30,10 +17,6 @@ const CATEGORIES = {
   custom:                { label:'Custom',               clef:'treble', pedal:false, capo:false, bowing:false, grace:true  }
 };
 
-// Placeholder category glyphs — simple two-letter badges standing in for
-// real icons until proper artwork exists. To swap in real icons later,
-// only categoryIconMarkup() needs to change; every caller just treats its
-// return value as opaque markup.
 const CATEGORY_ICON_LABEL = {
   'bowed-strings':       'VF',
   'plucked-strings':     'GF',
@@ -53,8 +36,6 @@ function categoryIconMarkup(category) {
   return `<span class="cat-badge">${code}</span>`;
 }
 
-// Suggested default part name per category, used only to pre-fill the
-// Add Part modal's name field — the user can always rename freely.
 const CATEGORY_DEFAULT_NAME = {
   'bowed-strings':'Violin', 'plucked-strings':'Guitar', 'struck-strings':'Piano',
   'sustained-keys':'Organ', 'open-winds':'Flute', 'reed-winds':'Clarinet',
@@ -100,6 +81,306 @@ const DEFAULT_TUNING_ID = 'guitar';
 const MAX_TAB_FRET = 24;
 const REVIEW_TAB_SPAN = 7;
 
+// ── Instrument Profiles & Playability Rules ─────────────────────────
+// Defines physical lowest/highest notes, register boundaries, and typical
+// positions so the engine can visually flag unplayable notes and orchestration
+// feasibility concerns (e.g. extreme 8th position on viola vs violin).
+const INSTRUMENT_PROFILES = {
+  viola: {
+    id: 'viola',
+    name: 'Viola',
+    category: 'bowed-strings',
+    clef: 'alto',
+    minChrom: 36, // C3 (open C string)
+    minName: 'C3 (open C string)',
+    comfortMaxChrom: 67, // G5 (~4th-5th position)
+    maxChrom: 79, // G6
+    positions: [
+      { maxChrom: 62, name: '1st position' },
+      { maxChrom: 67, name: '3rd/4th position' },
+      { maxChrom: 71, name: '5th-7th position' },
+      { maxChrom: 84, name: '8th+ position (extreme high register)' }
+    ]
+  },
+  violin: {
+    id: 'violin',
+    name: 'Violin',
+    category: 'bowed-strings',
+    clef: 'treble',
+    minChrom: 43, // G3 (open G string)
+    minName: 'G3 (open G string)',
+    comfortMaxChrom: 76, // E6 (~7th position)
+    maxChrom: 91, // G7
+    positions: [
+      { maxChrom: 64, name: '1st position' },
+      { maxChrom: 71, name: '3rd-5th position' },
+      { maxChrom: 76, name: '7th position' },
+      { maxChrom: 96, name: '8th+ position (virtuoso)' }
+    ]
+  },
+  cello: {
+    id: 'cello',
+    name: 'Cello',
+    category: 'bowed-strings',
+    clef: 'bass',
+    minChrom: 24, // C2 (open C string)
+    minName: 'C2 (open C string)',
+    comfortMaxChrom: 55, // G4 (neck positions)
+    maxChrom: 67, // G5 (thumb position)
+    positions: [
+      { maxChrom: 43, name: '1st-4th position' },
+      { maxChrom: 55, name: '5th-7th position' },
+      { maxChrom: 72, name: 'Thumb position (high)' }
+    ]
+  },
+  'double-bass': {
+    id: 'double-bass',
+    name: 'Double Bass',
+    category: 'bowed-strings',
+    clef: 'bass',
+    minChrom: 16, // E1 (open E string)
+    minName: 'E1 (open E string)',
+    comfortMaxChrom: 43, // G3
+    maxChrom: 55  // G4
+  },
+  guitar: {
+    id: 'guitar',
+    name: 'Guitar',
+    category: 'plucked-strings',
+    clef: 'treble',
+    tuningId: 'guitar',
+    minChrom: 28, // E2 (low E string; 26 in Drop D)
+    minName: 'E2 (open 6th string)',
+    comfortMaxChrom: 64, // E5 (12th fret on high E)
+    maxChrom: 76, // E6 (24th fret)
+    positions: [
+      { maxChrom: 52, name: 'Open / 1st-5th fret' },
+      { maxChrom: 64, name: '7th-12th fret' },
+      { maxChrom: 76, name: 'Upper frets (>12th fret)' }
+    ]
+  },
+  'bass-guitar': {
+    id: 'bass-guitar',
+    name: 'Bass Guitar',
+    category: 'plucked-strings',
+    clef: 'bass',
+    minChrom: 16, // E1
+    minName: 'E1 (open 4th string)',
+    comfortMaxChrom: 43, // G3
+    maxChrom: 55 // G4
+  },
+  ukulele: {
+    id: 'ukulele',
+    name: 'Ukulele',
+    category: 'plucked-strings',
+    clef: 'treble',
+    tuningId: 'ukulele',
+    minChrom: 48, // C4
+    minName: 'C4 (C string)',
+    comfortMaxChrom: 69, // A5
+    maxChrom: 76 // E6
+  },
+  piano: {
+    id: 'piano',
+    name: 'Piano',
+    category: 'struck-strings',
+    clef: 'treble',
+    minChrom: 9, // A0
+    minName: 'A0 (lowest key)',
+    comfortMaxChrom: 96, // C8
+    maxChrom: 96 // C8
+  },
+  organ: {
+    id: 'organ',
+    name: 'Organ',
+    category: 'sustained-keys',
+    clef: 'treble',
+    minChrom: 12, // C1
+    minName: 'C1',
+    comfortMaxChrom: 84, // C7
+    maxChrom: 84
+  },
+  flute: {
+    id: 'flute',
+    name: 'Flute',
+    category: 'open-winds',
+    clef: 'treble',
+    minChrom: 48, // C4
+    minName: 'C4',
+    comfortMaxChrom: 81, // A6
+    maxChrom: 88 // E7
+  },
+  clarinet: {
+    id: 'clarinet',
+    name: 'Clarinet',
+    category: 'reed-winds',
+    clef: 'treble',
+    minChrom: 38, // D3 sounding
+    minName: 'D3 / E3',
+    comfortMaxChrom: 77, // F6
+    maxChrom: 84
+  },
+  saxophone: {
+    id: 'saxophone',
+    name: 'Saxophone',
+    category: 'reed-winds',
+    clef: 'treble',
+    minChrom: 39, // Bb3 written
+    minName: 'Bb3',
+    comfortMaxChrom: 72, // C6
+    maxChrom: 81
+  },
+  trumpet: {
+    id: 'trumpet',
+    name: 'Trumpet',
+    category: 'brass',
+    clef: 'treble',
+    minChrom: 42, // F#3
+    minName: 'F#3',
+    comfortMaxChrom: 70, // Bb5
+    maxChrom: 77
+  },
+  trombone: {
+    id: 'trombone',
+    name: 'Trombone',
+    category: 'brass',
+    clef: 'bass',
+    minChrom: 28, // E2
+    minName: 'E2',
+    comfortMaxChrom: 58, // Bb4
+    maxChrom: 65
+  }
+};
+
+/**
+ * Determine the instrument profile for a part by explicit ID, name, clef, or category.
+ */
+function getInstrumentForPart(part) {
+  if (!part) return INSTRUMENT_PROFILES.piano;
+  if (part.instrumentId && INSTRUMENT_PROFILES[part.instrumentId]) {
+    return INSTRUMENT_PROFILES[part.instrumentId];
+  }
+  const name = String(part.name || '').toLowerCase();
+  for (const [id, prof] of Object.entries(INSTRUMENT_PROFILES)) {
+    if (name.includes(id) || name.includes(prof.name.toLowerCase())) {
+      return prof;
+    }
+  }
+  // Clef-based detection for bowed strings
+  if (part.category === 'bowed-strings') {
+    if (part.clef === 'alto') return INSTRUMENT_PROFILES.viola;
+    if (part.clef === 'bass') return INSTRUMENT_PROFILES.cello;
+    return INSTRUMENT_PROFILES.violin;
+  }
+  if (part.category === 'plucked-strings') {
+    if (part.clef === 'bass') return INSTRUMENT_PROFILES['bass-guitar'];
+    if (part.tuningId === 'ukulele') return INSTRUMENT_PROFILES.ukulele;
+    return INSTRUMENT_PROFILES.guitar;
+  }
+  for (const prof of Object.values(INSTRUMENT_PROFILES)) {
+    if (prof.category === part.category) return prof;
+  }
+  return INSTRUMENT_PROFILES.piano;
+}
+
+/**
+ * Check playability of a note event against the instrument's physical & comfortable limits.
+ * Also checks if another part in the score can comfortably play an extreme-position note.
+ */
+function checkNotePlayability(part, ev, allParts = []) {
+  if (!ev || ev.type !== 'note') return null;
+  const inst = getInstrumentForPart(part);
+  if (!inst) return null;
+
+  const pitches = ev.pitches && ev.pitches.length ? ev.pitches : [{ pitch: ev.pitch, accidental: ev.accidental, octave: ev.octave }];
+
+  let minChrom = inst.minChrom;
+  if (inst.id === 'guitar' && part.tuningId === 'dropD') {
+    minChrom = 26; // D2
+  }
+  if (part.capoFret && part.capoFret > 0) {
+    minChrom += part.capoFret;
+  }
+
+  let worstStatus = 'ok';
+  let primaryIssue = null;
+
+  pitches.forEach(pi => {
+    const chrom = E.noteToChrom(pi.pitch, pi.accidental || null, pi.octave);
+    const noteName = `${pi.pitch}${pi.accidental || ''}${pi.octave}`;
+
+    if (chrom < minChrom) {
+      worstStatus = 'unplayable_low';
+      primaryIssue = {
+        type: 'unplayable_low',
+        note: noteName,
+        chrom,
+        minChrom,
+        instrument: inst.name,
+        msg: `Unplayable: ${noteName} is lower than ${inst.name}'s lowest note (${inst.minName})`
+      };
+    } else if (chrom > inst.maxChrom) {
+      if (worstStatus !== 'unplayable_low') {
+        worstStatus = 'unplayable_high';
+        primaryIssue = {
+          type: 'unplayable_high',
+          note: noteName,
+          chrom,
+          maxChrom: inst.maxChrom,
+          instrument: inst.name,
+          msg: `Unplayable: ${noteName} exceeds ${inst.name}'s physical upper limit`
+        };
+      }
+    } else if (chrom > inst.comfortMaxChrom) {
+      if (worstStatus === 'ok') {
+        worstStatus = 'high_register';
+
+        // Check whether another part in the score can play this note comfortably
+        let alternativePart = null;
+        if (Array.isArray(allParts) && allParts.length > 1) {
+          for (const other of allParts) {
+            if (other === part || other.id === part.id) continue;
+            const otherInst = getInstrumentForPart(other);
+            if (otherInst && chrom >= otherInst.minChrom && chrom <= otherInst.comfortMaxChrom) {
+              alternativePart = other;
+              break;
+            }
+          }
+        }
+
+        let positionDesc = '';
+        if (inst.id === 'viola') {
+          positionDesc = chrom >= 72 ? '8th+ position (extreme)' : '5th-7th position';
+        } else if (inst.id === 'violin') {
+          positionDesc = chrom >= 79 ? '8th+ position' : '5th-7th position';
+        } else if (inst.id === 'guitar') {
+          positionDesc = 'upper fretboard (>12th fret)';
+        } else {
+          positionDesc = 'extreme high register';
+        }
+
+        let suggestion = '';
+        if (alternativePart) {
+          suggestion = ` — ${alternativePart.name || 'another part'} can play this comfortably in lower register`;
+        }
+
+        primaryIssue = {
+          type: 'high_register',
+          note: noteName,
+          chrom,
+          instrument: inst.name,
+          position: positionDesc,
+          suggestion,
+          alternativePart: alternativePart ? alternativePart.name : null,
+          msg: `High register: ${noteName} requires ${positionDesc} on ${inst.name}${suggestion}`
+        };
+      }
+    }
+  });
+
+  return primaryIssue ? { status: worstStatus, ...primaryIssue } : null;
+}
+
 // Migrates pre-v10 saved scores / MusicXML imports, which stored a fixed
 // instrument name (part.instrument) instead of a category, into the new
 // model. Also used as the display name for legacy parts that don't yet
@@ -139,14 +420,8 @@ function migratePart(p) {
   return p;
 }
 
-// Ordered shortest→longest (matches standard notation apps: 1=32nd … 6=whole, 7=triplet).
-// Dotted variants are NOT stored here — the `dotted` flag in state handles them.
-// This prevents curDur() from ever producing invalid strings like 'quarter-dotted-dotted'.
 const DURATIONS = ['thirty-second','sixteenth','eighth','quarter','half','whole','quarter-triplet'];
 
-const KEY_NAMES = ['C','G','D','A','E','B','F#','C#','F','Bb','Eb','Ab','Db','Gb','Cb'];
-const KEY_LABELS = ['C','G (1♯)','D (2♯)','A (3♯)','E (4♯)','B (5♯)','F♯ (6♯)','C♯ (7♯)',
-                    'F (1♭)','B♭ (2♭)','E♭ (3♭)','A♭ (4♭)','D♭ (5♭)','G♭ (6♭)','C♭ (7♭)'];
 const INST_MARK_GROUPS = {
   _guitar: {
     title:'Guitar/Plucked Marks',
@@ -249,13 +524,6 @@ let openMenu    = null;
 let pendingAcc  = null;   // '#' | 'b' | 'n' — set by # / = / b keys before a note letter
 let chordEntryActive = false;
 
-// ── Autosave (local, per-browser) ───────────────────────────────────
-// Web-only safety net: browser tabs close/crash/refresh far more casually
-// than a desktop app window, so we debounce-persist the working score to
-// localStorage on every mutation. This is separate from, and doesn't
-// replace, the explicit file Save/Load — it's just insurance so a stray
-// Cmd+W doesn't lose unsaved work. Best-effort: silently no-ops if
-// localStorage is unavailable (private browsing, storage full, etc).
 const AUTOSAVE_KEY = 'rymspace.autosave.v1';
 const AUTOSAVE_DEBOUNCE_MS = 600;
 let _autosaveTimer = null;
@@ -304,15 +572,6 @@ function tryRestoreAutosave() {
 
 // ── Enharmonic half-step helper ───────────────────────────────────
 
-/**
- * What clef/key/time signature is actually in effect at a part's current
- * cursor — the most recent clef/key/timesig token before the cursor,
- * falling back to the part's baseline if none has been inserted yet.
- * This is what a "Here" change is relative to, and what newly-typed
- * notes and the status bar should reflect — NOT the part's baseline
- * (p.clef/p.key/p.timeSig), which only describes measure 1's starting
- * state and doesn't move as you type past a local change.
- */
 function effectiveStateAtCursor(p) {
   let clef = p.clef || 'treble';
   let key  = p.key  || 'C';
@@ -328,22 +587,12 @@ function effectiveStateAtCursor(p) {
   return { clef, key, timeSig };
 }
 
-/**
- * Return preferred accidental type for the key sig in effect at the
- * active part's CURSOR (not the part's baseline key — see
- * effectiveStateAtCursor). 'sharp' | 'flat' | 'none'
- */
 function keySigType() {
   const key = effectiveStateAtCursor(ap()).key;
   const def = E.KEY_SIGS[key];
   return (def && def.type !== 'none') ? def.type : 'none';
 }
 
-/**
- * Move pitch by one chromatic half-step, spelling enharmonics according to
- * the key signature (sharps in sharp keys, flats in flat keys, sharps up /
- * flats down in C major).
- */
 function chromStepNote(pitch, acc, octave, direction) {
   const type    = keySigType();
   const useFlats = type === 'flat' || (type === 'none' && direction < 0);
@@ -379,14 +628,6 @@ function partState(p) {
     key:           p.key           || 'C',
     currentTimeSig: p.timeSig      || '4/4',
     category:      p.category      || 'struck-strings'
-  };
-}
-
-function globalRenderState() {
-  return {
-    parts:      parts.map(p => ({ notes: p.notes, ...partState(p) })),
-    activePart,
-    slurAnchor: spanAnchor
   };
 }
 
@@ -496,6 +737,10 @@ function afterMutation() {
   syncControls();
   render();
   scheduleAutosave();
+  updateNoteInspector();
+  if (typeof _secondChairUI !== 'undefined' && _secondChairUI) {
+    _secondChairUI.refreshContext();
+  }
 }
 
 // ── Note operations ───────────────────────────────────────────────
@@ -509,16 +754,8 @@ function insertNote(pitch) {
 
   const chordTarget = chordEntryActive ? p.notes[p.cursor - 1] : null;
   if (chordTarget && chordTarget.type === 'note') {
-    saveState();
-    const base = notePitchList(chordTarget)[0];
-    const useOctave = inferOctaveForPitch(p, pitch, acc, base ? base.octave : octave);
-    chordTarget.pitches = notePitchList(chordTarget).slice();
-    chordTarget.pitches.push({ pitch, accidental:acc, octave:useOctave, accExplicit:accResult.explicit });
-    chordTarget.pitches.sort((a, b) => pitchChrom(a) - pitchChrom(b));
-    syncPrimaryPitch(chordTarget);
-    refreshTabForEvent(p, chordTarget);
+    addPitchToChord(chordTarget, pitch);
     chordEntryActive = false;
-    afterMutation();
     return;
   }
 
@@ -546,8 +783,36 @@ function insertNote(pitch) {
   p.cursor++;
   chordEntryActive = false;
 
+  if (window.RymPlayback && typeof window.RymPlayback.previewNote === 'function') {
+    try { window.RymPlayback.previewNote(pitch, acc, useOctave, p.category || 'piano', dur); } catch (_) {}
+  }
+
   afterMutation();
 }
+
+function addPitchToChord(chordTarget, pitch) {
+  if (!chordTarget || chordTarget.type !== 'note') return;
+  const p = ap();
+  saveState();
+  const accResult = inputAccidentalForPitch(p, pitch);
+  const acc = accResult.acc;
+  set('si-note', '');
+  const base = notePitchList(chordTarget)[0];
+  const useOctave = inferOctaveForPitch(p, pitch, acc, base ? base.octave : octave);
+  chordTarget.pitches = notePitchList(chordTarget).slice();
+  const exists = chordTarget.pitches.some(pt => pt.pitch === pitch && pt.octave === useOctave && pt.accidental === acc);
+  if (!exists) {
+    chordTarget.pitches.push({ pitch, accidental: acc, octave: useOctave, accExplicit: accResult.explicit });
+    chordTarget.pitches.sort((a, b) => pitchChrom(a) - pitchChrom(b));
+    syncPrimaryPitch(chordTarget);
+    refreshTabForEvent(p, chordTarget);
+    if (window.RymPlayback && typeof window.RymPlayback.previewNote === 'function') {
+      try { window.RymPlayback.previewNote(pitch, acc, useOctave, p.category || 'piano', chordTarget.duration || 'quarter'); } catch (_) {}
+    }
+  }
+  afterMutation();
+}
+
 function insertRest() {
   saveState();
   const p = ap();
@@ -570,6 +835,31 @@ function moveCursor(delta) {
   p.cursor = Math.max(0, Math.min(p.notes.length, p.cursor + delta));
   syncStatus();
   render();
+  updateNoteInspector();
+}
+
+function jumpMeasure(dir) {
+  const p = ap();
+  if (!p.notes || !p.notes.length) return;
+  const measures = E.buildMeasures(p.notes, effectiveStateAtCursor(p));
+  if (!measures || !measures.length) return;
+  let currentM = 0;
+  for (let m = 0; m < measures.length; m++) {
+    const meas = measures[m];
+    const startIndex = meas.events[0]?.index ?? 0;
+    const endIndex = meas.events[meas.events.length - 1]?.index ?? 0;
+    if (p.cursor >= startIndex && p.cursor <= endIndex + 1) {
+      currentM = m;
+      break;
+    }
+  }
+  const targetM = Math.max(0, Math.min(measures.length - 1, currentM + dir));
+  if (measures[targetM] && measures[targetM].events.length) {
+    p.cursor = measures[targetM].events[0].index;
+    syncStatus();
+    render();
+    updateNoteInspector();
+  }
 }
 
 function raisePitch() {
@@ -584,6 +874,9 @@ function raisePitch() {
     note.pitches[0] = { pitch:n.pitch, accidental:n.accidental, octave:n.octave, accExplicit:note.accExplicit };
   }
   refreshTabForEvent(p, note);
+  if (window.RymPlayback && typeof window.RymPlayback.previewNote === 'function') {
+    try { window.RymPlayback.previewNote(n.pitch, n.accidental, n.octave, p.category || 'piano', note.duration || 'quarter'); } catch (_) {}
+  }
   afterMutation();
 }
 
@@ -599,6 +892,9 @@ function lowerPitch() {
     note.pitches[0] = { pitch:n.pitch, accidental:n.accidental, octave:n.octave, accExplicit:note.accExplicit };
   }
   refreshTabForEvent(p, note);
+  if (window.RymPlayback && typeof window.RymPlayback.previewNote === 'function') {
+    try { window.RymPlayback.previewNote(n.pitch, n.accidental, n.octave, p.category || 'piano', note.duration || 'quarter'); } catch (_) {}
+  }
   afterMutation();
 }
 
@@ -626,8 +922,22 @@ function cycleDuration(dir = 1) {
 }
 
 function toggleDotted() {
+  const p = ap();
+  const note = (p.cursor > 0) ? p.notes[p.cursor - 1] : null;
+  if (note && (note.type === 'note' || note.type === 'rest')) {
+    saveState();
+    if (note.duration.endsWith('-dotted')) {
+      note.duration = note.duration.replace('-dotted', '');
+    } else {
+      if (!note.duration.includes('triplet') && note.duration !== 'thirty-second') {
+        note.duration = note.duration + '-dotted';
+      }
+    }
+    refreshTabForEvent(p, note);
+    afterMutation();
+    return;
+  }
   const d = DURATIONS[durIdx];
-  // thirty-second and triplet can't be dotted
   if (d === 'thirty-second' || d.includes('triplet')) return;
   dotted = !dotted;
   syncStatus();
@@ -914,9 +1224,13 @@ function quickDynamic(dyn) {
 // ── Playback ──────────────────────────────────────────────────────
 
 function togglePlayback() {
+  const playBtn = document.getElementById('pb-play');
   if (window.RymPlayback.isPlaying()) {
     window.RymPlayback.stop();
-    document.getElementById('pb-play').textContent = '▶';
+    if (playBtn) {
+      playBtn.textContent = '▶';
+      playBtn.classList.remove('is-playing');
+    }
   } else {
     const bpm = parseInt(document.getElementById('pb-bpm').value) || 120;
     window.RymPlayback.play(parts, {
@@ -925,10 +1239,16 @@ function togglePlayback() {
         document.getElementById('pb-time').textContent = fmtTime(beat);
       },
       onEnd: () => {
-        document.getElementById('pb-play').textContent = '▶';
+        if (playBtn) {
+          playBtn.textContent = '▶';
+          playBtn.classList.remove('is-playing');
+        }
       }
     });
-    document.getElementById('pb-play').textContent = '■';
+    if (playBtn) {
+      playBtn.textContent = '■';
+      playBtn.classList.add('is-playing');
+    }
   }
 }
 
@@ -955,27 +1275,27 @@ function setCloudSheetId(id) {
 
 async function handleSave() {
   const data = { v: 2, title: document.getElementById('comp-title').value, parts };
-
-  if (window.RymSheets) {
-    try {
-      const user = window.RymAuth && window.RymAuth.getCurrentUser();
-      if (user) {
-        const saved = await window.RymSheets.saveSheet({
-          id: getCloudSheetId() || undefined,
-          title: data.title || 'Untitled composition',
-          data
-        });
-        setCloudSheetId(saved.id);
-        toast('Saved to cloud');
-        return;
-      }
-    } catch (err) {
-      console.warn('Cloud save failed', err);
-      toast('Cloud save failed; exporting backup');
-    }
+  const user = window.RymAuth && window.RymAuth.getCurrentUser();
+  if (!window.RymSheets || !user) {
+    toast('Sign in to save to cloud; use Export for a local backup');
+    return;
   }
 
-  handleExport();
+  try {
+    const saved = await window.RymSheets.saveSheet({
+      id: getCloudSheetId() || undefined,
+      title: data.title || 'Untitled composition',
+      data
+    });
+    if (!saved || typeof saved.id !== 'string' || !saved.id) {
+      throw new Error('The cloud service did not return a sheet ID.');
+    }
+    setCloudSheetId(saved.id);
+    toast('Saved to cloud');
+  } catch (err) {
+    console.warn('Cloud save failed', err);
+    toast(`Cloud save failed: ${err.message || 'Check your connection; use Export for a local backup.'}`);
+  }
 }
 
 async function handleLoad() {
@@ -1152,7 +1472,152 @@ async function handleImportXML() {
   input.click();
 }
 
-/** Upload image/PDF, run OMR via Hugging Face/Cloudflare Worker proxy, and import. */
+/** Upload image/PDF, review the combined OMR result, or choose one engine. */
+function chooseOmrResult(engines, comparison, primaryEngine) {
+  const modal = document.getElementById('modal-omr-comparison');
+  const summary = document.getElementById('omr-comparison-summary');
+  const engineStatus = document.getElementById('omr-engine-status');
+  const select = document.getElementById('omr-engine-select');
+  const importButton = document.getElementById('confirm-omr-import');
+  const cancelButton = document.getElementById('cancel-omr-import');
+  const names = { audiveris: 'Audiveris', oemer: 'Oemer', homr: 'homr' };
+  const available = Object.entries(engines || {}).filter(([, result]) => result.status === 'done');
+
+  if (!modal || !available.length) return Promise.resolve(null);
+
+  summary.replaceChildren();
+  engineStatus.replaceChildren();
+  select.replaceChildren();
+  engineStatus.className = 'omr-engine-status';
+
+  const synthesis = comparison?.synthesis;
+  const baseName = names[synthesis?.baseEngine || primaryEngine] || primaryEngine;
+  const comparisonLines = [];
+  if (synthesis?.result) {
+    if (synthesis.changedNoteEvents) {
+      comparisonLines.push(
+        `We applied the engines' shared reading to ${synthesis.changedNoteEvents} notes or chords. Anything they did not clearly agree on was left unchanged.`
+      );
+    } else if (synthesis.agreedNoteEvents) {
+      comparisonLines.push(`The engines agreed on ${synthesis.agreedNoteEvents} notes or chords in ${baseName}'s transcription, so no changes were needed.`);
+    } else {
+      comparisonLines.push(
+        `There was not enough clear agreement to safely combine changes, so we kept ${baseName}'s transcription as the starting point.`
+      );
+    }
+    if (synthesis.unalignedMeasures || synthesis.conflictingNoteEvents) {
+      comparisonLines.push('Some passages could not be safely matched or had conflicting readings; those were left unchanged.');
+    }
+  } else {
+    comparisonLines.push('A combined version could not be prepared. Choose one of the available transcriptions below.');
+  }
+  const failedEngines = Object.values(engines || {}).filter(result => result.status !== 'done').length;
+  if (failedEngines) {
+    comparisonLines.push(`${failedEngines} engine${failedEngines === 1 ? '' : 's'} could not provide a result.`);
+  }
+  const summaryText = document.createElement('p');
+  summaryText.textContent = comparisonLines.join(' ');
+  summary.appendChild(summaryText);
+
+  const details = document.createElement('p');
+  details.className = 'modal-hint';
+  details.textContent = 'This is a best-effort starting score, not a guarantee. Review the notation before relying on it.';
+  summary.appendChild(details);
+
+  const combinedOption = document.createElement('option');
+  combinedOption.value = 'combined';
+  combinedOption.textContent = synthesis?.changedNoteEvents
+    ? 'Combined transcription (recommended)'
+    : `Best available transcription — ${baseName}`;
+  if (synthesis?.result) select.appendChild(combinedOption);
+
+  const technicalDetails = [];
+  for (const pair of comparison?.pairwise || []) {
+    const first = names[pair.first] || pair.first;
+    const second = names[pair.second] || pair.second;
+    technicalDetails.push(
+      `${first} and ${second}: ${pair.matchingPitchGroups}/${pair.comparedNoteGroups} aligned note groups have matching pitches; ${pair.differentPitchGroups} differ, ${pair.unmatchedNoteGroups} note group${pair.unmatchedNoteGroups === 1 ? '' : 's'} are unmatched, and ${pair.unalignedMeasures + pair.unmatchedMeasures} measure${pair.unalignedMeasures + pair.unmatchedMeasures === 1 ? '' : 's'} could not be aligned.`
+    );
+  }
+  for (const [engine, checks] of Object.entries(comparison?.rhythmChecks || {})) {
+    const reasons = Object.entries(checks.skipReasons || {})
+      .map(([reason, count]) => `${count} ${reason}`)
+      .join(', ');
+    technicalDetails.push(
+      `${names[engine] || engine}: ${checks.valid} measures fit the time signature, ${checks.invalid} did not, and ${checks.skipped} were not checked${reasons ? ` (${reasons})` : ''}.`
+    );
+  }
+  const rhythmIssues = comparison?.rhythmIssues || [];
+  if (rhythmIssues.length) {
+    technicalDetails.push(`${rhythmIssues.length} measure(s) did not add up to the written time signature.`);
+  }
+
+  for (const [engine, result] of Object.entries(engines || {})) {
+    const row = document.createElement('div');
+    row.className = 'omr-engine-row';
+    const title = document.createElement('strong');
+    title.textContent = names[engine] || engine;
+    row.appendChild(title);
+    row.append(' — ');
+    if (result.status === 'done') {
+      row.append(result.cudaAvailable ? 'completed; CUDA provider available' : 'completed; CPU provider');
+      const option = document.createElement('option');
+      option.value = engine;
+      option.textContent = `Individual result — ${names[engine] || engine}`;
+      select.appendChild(option);
+    } else {
+      row.classList.add('omr-engine-error');
+      row.append(`unavailable: ${result.error || 'no result returned'}`);
+    }
+    engineStatus.appendChild(row);
+  }
+
+  const technicalSummary = document.getElementById('omr-technical-summary');
+  if (technicalSummary) {
+    technicalSummary.replaceChildren();
+    technicalSummary.textContent = technicalDetails.length
+      ? technicalDetails.join(' ')
+      : 'No detailed comparisons are available for these results.';
+  }
+
+  if (synthesis?.result) {
+    select.value = 'combined';
+  } else if (available.some(([engine]) => engine === primaryEngine)) {
+    select.value = primaryEngine;
+  }
+
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = engine => {
+      if (settled) return;
+      settled = true;
+      importButton.removeEventListener('click', onImport);
+      cancelButton.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onEscape);
+      closeModal('modal-omr-comparison');
+      if (engine === 'combined' && synthesis?.result) {
+        resolve({ ...synthesis, engine: 'combined' });
+      } else {
+        resolve(engine ? { ...engines[engine], engine } : null);
+      }
+    };
+    const onImport = () => finish(select.value);
+    const onCancel = () => finish(null);
+    const onBackdrop = event => {
+      if (event.target === modal) finish(null);
+    };
+    const onEscape = event => {
+      if (event.key === 'Escape') finish(null);
+    };
+    importButton.addEventListener('click', onImport);
+    cancelButton.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onEscape);
+    openModal('modal-omr-comparison');
+  });
+}
+
 async function handleScanOMR() {
   if (!window.MusicXML) {
     toast('MusicXML module not loaded');
@@ -1180,6 +1645,8 @@ async function handleScanOMR() {
       .replace(/\b\w/g, c => c.toUpperCase()); // title-case each word
 
     let scanToast = toast('Uploading sheet music...', { duration: 0 });
+    let pollInFlight = false;
+    let pollAttempts = 0;
 
     try {
       const formData = new FormData();
@@ -1208,8 +1675,24 @@ async function handleScanOMR() {
 
       // Step 2: Poll for status
       const pollInterval = setInterval(async () => {
+        if (pollInFlight) return;
+        pollInFlight = true;
+        pollAttempts += 1;
         try {
-          const statusRes = await fetch(`/api/sheets/omr/status/${task_id}`, { headers });
+          if (pollAttempts > 3600) {
+            throw new Error('OMR timed out after 3 hours');
+          }
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 20000);
+          let statusRes;
+          try {
+            statusRes = await fetch(`/api/sheets/omr/status/${task_id}`, {
+              headers,
+              signal: controller.signal
+            });
+          } finally {
+            clearTimeout(timeoutId);
+          }
           if (!statusRes.ok) throw new Error(`Status check failed (${statusRes.status})`);
           
           const statusData = await statusRes.json();
@@ -1217,24 +1700,44 @@ async function handleScanOMR() {
           if (statusData.status === 'done') {
             clearInterval(pollInterval);
             if (scanToast) scanToast.remove();
-            const ok = loadXmlString(statusData.result, hintTitle);
+            let result = statusData.result;
+            let importedEngine = statusData.primaryEngine;
+            if (statusData.engines) {
+              const selected = await chooseOmrResult(
+                statusData.engines,
+                statusData.comparison,
+                statusData.primaryEngine
+              );
+              if (!selected) {
+                toast('OMR comparison finished; no result imported.');
+                return;
+              }
+              result = selected.result;
+              importedEngine = selected.engine;
+            }
+            const ok = loadXmlString(result, hintTitle);
             if (ok) {
               // Open the parts panel so the user can immediately rename parts.
               showMenu('parts-menu', document.getElementById('btn-parts'));
-              toast('Sheet scanned — click a part name to rename it.');
+              const importedLabel = importedEngine === 'combined'
+                ? 'combined transcription'
+                : `${importedEngine || 'OMR'} result`;
+              toast(`Imported ${importedLabel} — click a part name to rename it.`);
             }
           } else if (statusData.status === 'error') {
             clearInterval(pollInterval);
             if (scanToast) scanToast.remove();
-            toast(`OMR Error: ${statusData.error}`);
+            showOmrFailure(statusData.error);
           } else {
             // Update toast message with current progress
-            if (scanToast) scanToast.innerText = `OMR: ${statusData.status}`;
+            if (scanToast) scanToast.innerText = `OMR: ${statusData.message || statusData.status}`;
           }
         } catch (err) {
           clearInterval(pollInterval);
           if (scanToast) scanToast.remove();
           toast(`Polling error: ${err.message}`);
+        } finally {
+          pollInFlight = false;
         }
       }, 3000);
       
@@ -1248,10 +1751,33 @@ async function handleScanOMR() {
   input.click();
 }
 
+function showOmrFailure(error) {
+  const detail = document.getElementById('omr-error-detail');
+  if (!detail) {
+    toast(`OMR Error: ${error}`, { duration: 0 });
+    return;
+  }
+  detail.textContent = error || 'The OMR engines did not return a transcription.';
+  openModal('modal-omr-error');
+}
+
+function createInitialPart(customName, customCategory, customClef) {
+  if (customName && customCategory) {
+    return makePart(++_partId, customName, customCategory, customClef);
+  }
+  const user = window.RymAuth && window.RymAuth.getCurrentUser();
+  const instKey = user && user.primaryInstrument;
+  const profile = instKey && INSTRUMENT_PROFILES[instKey];
+  if (profile) {
+    return makePart(++_partId, profile.name + ' 1', profile.category, profile.clef);
+  }
+  return makePart(++_partId, 'Piano 1', 'struck-strings', 'treble');
+}
+
 function clearAll() {
   if (!confirm('Start a new composition? Unsaved work will be lost.')) return;
   saveState();
-  parts = [makePart(++_partId, 'Piano 1', 'struck-strings')];
+  parts = [createInitialPart()];
   activePart = 0;
   document.getElementById('comp-title').value = '';
   setCloudSheetId('');
@@ -1373,16 +1899,25 @@ function set(id, val) {
 
 // ── Menus ─────────────────────────────────────────────────────────
 
+let activeMenuAnchor = null;
+
 function showMenu(id, anchor) {
   closeMenu();
   const menu = document.getElementById(id);
   if (!menu) return;
-  if (anchor) {
-    const rect = anchor.getBoundingClientRect();
-    menu.style.left = rect.left + 'px';
-  }
   menu.classList.add('open');
   openMenu = id;
+  activeMenuAnchor = anchor || null;
+  if (anchor) {
+    anchor.classList.add('active');
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = menu.offsetWidth || 220;
+    const maxLeft = Math.max(8, window.innerWidth - menuWidth - 12);
+    const left = Math.min(Math.max(8, rect.left), maxLeft);
+    menu.style.position = 'fixed';
+    menu.style.top = (rect.bottom + 4) + 'px';
+    menu.style.left = left + 'px';
+  }
 }
 
 function closeMenu() {
@@ -1390,6 +1925,10 @@ function closeMenu() {
     const m = document.getElementById(openMenu);
     if (m) m.classList.remove('open');
     openMenu = null;
+  }
+  if (activeMenuAnchor) {
+    activeMenuAnchor.classList.remove('active');
+    activeMenuAnchor = null;
   }
 }
 
@@ -1483,10 +2022,11 @@ function confirmCapoModal() {
 }
 
 // Add Part
-let _addPartCategory = 'struck-strings';
+let _addPartCategory = null;
 
 function refreshAddPartCategoryGrid() {
-  renderCategoryGrid(document.getElementById('addpart-cat-grid'), _addPartCategory, (cat) => {
+  const catToUse = _addPartCategory || (ap() && ap().category) || 'struck-strings';
+  renderCategoryGrid(document.getElementById('addpart-cat-grid'), catToUse, (cat) => {
     _addPartCategory = cat;
     const nameInput = document.getElementById('modal-addpart-name');
     const clefSel   = document.getElementById('modal-addpart-clef');
@@ -1500,6 +2040,9 @@ function refreshAddPartCategoryGrid() {
 }
 
 function openAddPartModal() {
+  const user = window.RymAuth && window.RymAuth.getCurrentUser();
+  const defaultCat = (user && INSTRUMENT_PROFILES[user.primaryInstrument]?.category) || (ap() && ap().category) || 'struck-strings';
+  if (!_addPartCategory) _addPartCategory = defaultCat;
   const nameInput = document.getElementById('modal-addpart-name');
   const clefSel   = document.getElementById('modal-addpart-clef');
   if (nameInput) nameInput.value = CATEGORY_DEFAULT_NAME[_addPartCategory] || '';
@@ -1572,12 +2115,127 @@ function openHotkeysModal() { openModal('modal-hotkeys'); }
 // ── Toast ─────────────────────────────────────────────────────────
 
 let _toastTimer;
-function toast(msg) {
+function toast(msg, opts = {}) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+  if (opts.duration !== 0) {
+    _toastTimer = setTimeout(() => el.classList.remove('show'), opts.duration || 2000);
+  }
+  return {
+    set innerText(value) {
+      el.textContent = value;
+      el.classList.add('show');
+    },
+    remove() {
+      clearTimeout(_toastTimer);
+      el.classList.remove('show');
+    }
+  };
+}
+
+// ── Floating Note Ornamentation Inspector ─────────────────────────
+
+function updateNoteInspector() {
+  const inspector = document.getElementById('note-inspector');
+  if (!inspector) return;
+
+  const p = ap();
+  const note = (p.cursor > 0) ? p.notes[p.cursor - 1] : null;
+  if (!note || note.type !== 'note') {
+    inspector.classList.remove('show');
+    return;
+  }
+
+  // Update note pitch badge
+  const badge = document.getElementById('ni-badge');
+  if (badge) {
+    const accSym = note.accidental === '#' ? '♯' : (note.accidental === 'b' ? '♭' : (note.accidental === 'n' ? '♮' : ''));
+    badge.textContent = `${note.pitch}${accSym}${note.octave}`;
+  }
+
+  // Update active state of articulation buttons
+  const arts = note.articulations || [];
+  inspector.querySelectorAll('[data-ni-art]').forEach(btn => {
+    btn.classList.toggle('active', arts.includes(btn.dataset.niArt));
+  });
+
+  // Update tie & slur state
+  const tieBtn = document.getElementById('ni-btn-tie');
+  if (tieBtn) tieBtn.classList.toggle('active', !!note.tied);
+  const slurBtn = document.getElementById('ni-btn-slur');
+  if (slurBtn) slurBtn.classList.toggle('active', slurMode);
+
+  // Position relative to paper container
+  const geom = window.MusicEngine.getNoteGeom(activePart, note._id);
+  const paper = document.getElementById('paper');
+  if (geom && paper) {
+    const paperW = paper.getBoundingClientRect().width || 700;
+    const targetX = Math.max(160, Math.min(paperW - 160, geom.x));
+    const targetY = (geom.y > 60) ? (geom.y - 38) : (geom.y + 44);
+
+    inspector.style.left = `${targetX}px`;
+    inspector.style.top = `${targetY}px`;
+    inspector.classList.add('show');
+  } else {
+    inspector.classList.remove('show');
+  }
+}
+
+function setupNoteInspector() {
+  const inspector = document.getElementById('note-inspector');
+  if (!inspector) return;
+
+  inspector.addEventListener('click', e => e.stopPropagation());
+
+  // Articulation buttons
+  inspector.querySelectorAll('[data-ni-art]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      toggleArticulation(btn.dataset.niArt);
+      updateNoteInspector();
+    });
+  });
+
+  // Dynamics buttons
+  inspector.querySelectorAll('[data-ni-dyn]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      quickDynamic(btn.dataset.niDyn);
+      updateNoteInspector();
+    });
+  });
+
+  // Tie & Slur
+  const tieBtn = document.getElementById('ni-btn-tie');
+  if (tieBtn) tieBtn.addEventListener('click', () => { toggleTie(); updateNoteInspector(); });
+  const slurBtn = document.getElementById('ni-btn-slur');
+  if (slurBtn) slurBtn.addEventListener('click', () => { toggleSlurMode(); updateNoteInspector(); });
+
+  // Tweaks: sharp, flat, natural, dot, delete
+  inspector.querySelectorAll('[data-ni-tweak]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tweak = btn.dataset.niTweak;
+      if (tweak === 'sharp') raisePitch();
+      else if (tweak === 'flat') lowerPitch();
+      else if (tweak === 'natural') {
+        const p = ap();
+        const note = (p.cursor > 0) ? p.notes[p.cursor - 1] : null;
+        if (note && note.type === 'note') {
+          saveState();
+          note.accidental = null;
+          note.accExplicit = true;
+          if (note.pitches?.[0]) { note.pitches[0].accidental = null; note.pitches[0].accExplicit = true; }
+          refreshTabForEvent(p, note);
+          afterMutation();
+        }
+      } else if (tweak === 'dot') {
+        toggleDotted();
+      } else if (tweak === 'delete') {
+        deleteBack();
+      }
+      updateNoteInspector();
+    });
+  });
 }
 
 // ── Keyboard input ────────────────────────────────────────────────
@@ -1589,7 +2247,14 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeAllModals(); e.preventDefault(); }
     return;
   }
-  if (e.key === 'Escape') { closeMenu(); pendingAcc = null; set('si-note', ''); return; }
+  if (e.key === 'Escape') {
+    closeMenu();
+    pendingAcc = null;
+    set('si-note', '');
+    const insp = document.getElementById('note-inspector');
+    if (insp) insp.classList.remove('show');
+    return;
+  }
 
   const ctrl  = e.metaKey || e.ctrlKey;
   const shift = e.shiftKey;
@@ -1601,21 +2266,47 @@ document.addEventListener('keydown', e => {
     if (k==='z' && !shift) { undo(); e.preventDefault(); return; }
     if ((k==='z' && shift) || k==='y') { redo(); e.preventDefault(); return; }
     if (k==='s') { handleSave(); e.preventDefault(); return; }
+    if (k==='k' || k==='K') { if (_secondChairUI) _secondChairUI.toggleDrawer(); e.preventDefault(); return; }
     // Ctrl+↑↓ = octave up/down (MuseScore-compatible)
     if (k === 'ArrowUp')   { setOctave(Math.min(8, octave + 1)); e.preventDefault(); return; }
     if (k === 'ArrowDown') { setOctave(Math.max(0, octave - 1)); e.preventDefault(); return; }
+    // Ctrl+←→ = Measure jump
+    if (k === 'ArrowLeft')  { jumpMeasure(-1); e.preventDefault(); return; }
+    if (k === 'ArrowRight') { jumpMeasure(1); e.preventDefault(); return; }
+    // Ctrl+Space = Play/Stop
+    if (k === ' ') { togglePlayback(); e.preventDefault(); return; }
+    // Ctrl+3 = Triplet
+    if (k === '3') { setDuration('quarter-triplet'); e.preventDefault(); return; }
     return;
   }
 
-  // Shift+Arrow = octave transpose (more intuitive)
+  // Home / End = Beginning / End of score
+  if (k === 'Home') {
+    const p = ap();
+    p.cursor = 0;
+    syncStatus();
+    render();
+    updateNoteInspector();
+    e.preventDefault();
+    return;
+  }
+  if (k === 'End') {
+    const p = ap();
+    p.cursor = p.notes.length;
+    syncStatus();
+    render();
+    updateNoteInspector();
+    e.preventDefault();
+    return;
+  }
+
+  // Shift+Arrow = octave transpose
   if (shift && k === 'ArrowUp')   { setOctave(Math.min(8, octave + 1)); e.preventDefault(); return; }
   if (shift && k === 'ArrowDown') { setOctave(Math.max(0, octave - 1)); e.preventDefault(); return; }
 
   // Alt shortcuts
   if (alt) {
     const altMap = {
-      // Alt+1–8: the eight dynamics you actually reach for
-      // (pppp / ppp / ffff removed — still in the Dynamics menu)
       '1':'pp','2':'p','3':'mp','4':'mf',
       '5':'f','6':'ff','7':'fff','8':'sfz',
       'p':'pedal-down','o':'pedal-up',
@@ -1636,11 +2327,22 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
 
-  if (shift) {
-    if (k==='D') { toggleDotted(); e.preventDefault(); return; }
-    if (k==='>') { toggleStaccatoMode(); e.preventDefault(); return; }   // Shift+. = staccato mode
+  // Shift + A-G = Fast Chord Entry (adds pitch to current note/chord!)
+  if (shift && !ctrl && !alt) {
+    const upper = k.toUpperCase();
+    if (['A','B','C','D','E','F','G'].includes(upper)) {
+      const p = ap();
+      const target = (p.cursor > 0) ? p.notes[p.cursor - 1] : null;
+      if (target && target.type === 'note') {
+        addPitchToChord(target, upper);
+        e.preventDefault();
+        return;
+      }
+    }
+    if (k==='D' || k==='>') { toggleDotted(); e.preventDefault(); return; }
     if (k==='N') { cycleDuration(-1); e.preventDefault(); return; }
-    if (k==='F5') { e.preventDefault(); return; }
+    if (k==='T') { openTimeSigModal(); e.preventDefault(); return; }
+    if (k==='F5') { togglePlayback(); e.preventDefault(); return; }
   }
 
   // Clear pending accidental if next key is not a note letter or duration key
@@ -1650,13 +2352,8 @@ document.addEventListener('keydown', e => {
     set('si-note', '');
   }
 
-  // Single-fire actions: don't let holding a key down auto-repeat these.
-  // e.repeat is true on every synthetic keydown the OS generates while a
-  // key is held (as opposed to the one real press) — without this guard,
-  // holding "A" for even a fraction of a second longer than intended
-  // spams a run of A notes, which reads as "way too many notes" appearing
-  // from what felt like a normal keypress.
-  const NOTE_KEYS = ['a','A','b','B','c','C','d','D','e','E','f','F','g','G',' '];
+  // Guard against synthetic key spamming when holding a key
+  const NOTE_KEYS = ['a','A','b','B','c','C','d','D','e','E','f','F','g','G',' ','0'];
   if (e.repeat && NOTE_KEYS.includes(k) && !shift) {
     e.preventDefault();
     return;
@@ -1664,7 +2361,7 @@ document.addEventListener('keydown', e => {
 
   // Single keys
   switch (k) {
-    // ── Note letters ────────────────────────────────────────────
+    // ── Note letters (The Words) ────────────────────────────────
     case 'a': case 'A': insertNote('A'); break;
     case 'b': case 'B': insertNote('B'); break;
     case 'c': case 'C': insertNote('C'); break;
@@ -1676,20 +2373,22 @@ document.addEventListener('keydown', e => {
       if (ap().cursor > 0 && ap().notes[ap().cursor - 1]?.type === 'note') {
         chordEntryActive = true;
         set('si-note', '+ chord');
+      } else {
+        pendingAcc = '#'; set('si-note', '♯ …');
       }
       break;
-    case ' ':  insertRest(); break;
+
+    // ── Rests (Spaces between words) ────────────────────────────
+    case ' ': case '0': insertRest(); break;
     case 'Backspace': case 'Delete': deleteBack(); break;
 
     // ── Navigation ──────────────────────────────────────────────
     case 'ArrowLeft':  moveCursor(-1); break;
     case 'ArrowRight': moveCursor(1); break;
-    // ↑/↓ = chromatic half-step (enharmonically aware)
     case 'ArrowUp':   raisePitch(); break;
     case 'ArrowDown': lowerPitch(); break;
 
-    // ── Duration (1–7, MuseScore-style: 1=32nd … 6=whole, 7=triplet) ──
-    // Pressing the number directly sets the duration — no Shift needed.
+    // ── Duration (1–7) ──────────────────────────────────────────
     case '1': setDuration('thirty-second'); break;
     case '2': setDuration('sixteenth'); break;
     case '3': setDuration('eighth'); break;
@@ -1697,45 +2396,64 @@ document.addEventListener('keydown', e => {
     case '5': setDuration('half'); break;
     case '6': setDuration('whole'); break;
     case '7': setDuration('quarter-triplet'); break;
-    // Octave: use Shift+↑↓ or Ctrl+↑↓ (0, 8, 9 are unbound)
+
+    // ── Rhythm dotting (Period or D) ────────────────────────────
+    case '.': toggleDotted(); break;
 
     // ── Duration cycle ──────────────────────────────────────────
     case 'n': case 'N': if (!shift) cycleDuration(1); break;
 
-    // ── Accidental prefixes ─────────────────────────────────────
-    // Type BEFORE a note letter to force that accidental.
-    //   #  → sharp prefix    (e.g.: # then E → E♯)
-    //   -  → flat prefix     (e.g.: - then E → E♭)   ← frees 'b' for the note B
-    //   =  → natural prefix  (e.g.: = then E → E♮)
-    case '#': pendingAcc = '#'; set('si-note', '♯ …'); e.preventDefault(); return;
-    case '-': pendingAcc = 'b'; set('si-note', '♭ …'); e.preventDefault(); return;
-    case '=': pendingAcc = 'n'; set('si-note', '♮ …'); e.preventDefault(); return;
+    // ── Accidental prefixes & toggles ───────────────────────────
+    case '#':
+      if (ap().cursor > 0 && ap().notes[ap().cursor - 1]?.type === 'note' && pendingAcc === null) {
+        raisePitch();
+      } else {
+        pendingAcc = '#'; set('si-note', '♯ …');
+      }
+      e.preventDefault(); return;
+    case '-':
+      if (ap().cursor > 0 && ap().notes[ap().cursor - 1]?.type === 'note' && pendingAcc === null) {
+        lowerPitch();
+      } else {
+        pendingAcc = 'b'; set('si-note', '♭ …');
+      }
+      e.preventDefault(); return;
+    case '=':
+      if (ap().cursor > 0 && ap().notes[ap().cursor - 1]?.type === 'note' && pendingAcc === null) {
+        const note = ap().notes[ap().cursor - 1];
+        saveState();
+        note.accidental = null; note.accExplicit = true;
+        if (note.pitches?.[0]) { note.pitches[0].accidental = null; note.pitches[0].accExplicit = true; }
+        refreshTabForEvent(ap(), note);
+        afterMutation();
+      } else {
+        pendingAcc = 'n'; set('si-note', '♮ …');
+      }
+      e.preventDefault(); return;
 
-    // ── Articulations ───────────────────────────────────────────
-    case '.':  toggleArticulation('staccato'); break;
+    // ── Articulations & Expressive Marks ────────────────────────
     case ',':  toggleArticulation('accent'); break;
-    case ';':  toggleArticulation('tenuto'); break;   // - is now flat prefix
+    case ';':  toggleArticulation('tenuto'); break;
     case '\\': toggleArticulation('fermata'); break;
     case "'":  toggleArticulation('trill'); break;
-    case '`':  toggleTie(); break;
+    case '`': case '~': case 't': case 'T': toggleTie(); break;
 
     // ── Spans ───────────────────────────────────────────────────
     case 's': case 'S': toggleSlurMode(); break;
 
     // ── Score inserts ───────────────────────────────────────────
     case 'k': case 'K': openKeyModal(); break;
-    case 't': case 'T': openTimeSigModal(); break;
     case 'l': case 'L': openClefModal(); break;
     case 'm': case 'M': openDynamicModal(); break;
     case 'r': case 'R': openRehearsalModal(); break;
     case '[': insertRepeatStart(); break;
     case ']': insertRepeatEnd(); break;
 
-    // ── Parts ───────────────────────────────────────────────────
+    // ── Parts & Voices ──────────────────────────────────────────
     case 'Tab': setActivePart((activePart + 1) % parts.length); break;
 
     // ── Playback ────────────────────────────────────────────────
-    case 'F5': togglePlayback(); break;
+    case 'p': case 'P': case 'F5': togglePlayback(); break;
 
     default: return;
   }
@@ -1743,16 +2461,13 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
 });
 
-// ── Canvas click ──────────────────────────────────────────────────
+// ── Canvas click & Contextmenu ────────────────────────────────────
 
 document.getElementById('staff-canvas').addEventListener('click', e => {
   const canvas = e.currentTarget;
-  
-  // 1. Extract exact logical coordinates relative to the canvas element container
   const logicalX = e.offsetX;
   const logicalY = e.offsetY;
 
-  // 2. Calculate scaled physical coordinates (for backing-store match if engine uses it)
   const rect   = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
   const scaleY = canvas.height / rect.height;
@@ -1762,16 +2477,8 @@ document.getElementById('staff-canvas').addEventListener('click', e => {
   let hit = null;
   let hitPartIdx = -1;
 
-  // Slur endpoints must be actual notes — engine.js's slur renderer only
-  // has geometry for note events (rests/attrs have no vexNote to anchor
-  // a Curve to), so a rest-click while in slur mode used to silently
-  // record an anchor that could never actually draw a slur. Restricting
-  // the hit test itself means slur mode just finds the nearest real note
-  // instead.
   const hitOpts = slurMode ? { notesOnly: true } : undefined;
 
-  // Smart Coordinate Verification Strategy:
-  // First, see if checking logical layout pixels registers a hit across parts
   for (let pi = 0; pi < parts.length; pi++) {
     const checkHit = E.hitTest(pi, logicalX, logicalY, hitOpts);
     if (checkHit) {
@@ -1781,7 +2488,6 @@ document.getElementById('staff-canvas').addEventListener('click', e => {
     }
   }
 
-  // Fallback: If nothing hits, evaluate physical pixels (adjusted for device pixels)
   if (!hit) {
     for (let pi = 0; pi < parts.length; pi++) {
       const checkHit = E.hitTest(pi, physicalX, physicalY, hitOpts);
@@ -1802,6 +2508,36 @@ document.getElementById('staff-canvas').addEventListener('click', e => {
     parts[hitPartIdx].cursor = hit.cursorIndex;
     syncStatus();
     render();
+    updateNoteInspector();
+  } else {
+    const insp = document.getElementById('note-inspector');
+    if (insp) insp.classList.remove('show');
+  }
+});
+
+// Canvas right-click: open note inspector directly at mouse!
+document.getElementById('staff-canvas').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const logicalX = e.offsetX;
+  const logicalY = e.offsetY;
+  for (let pi = 0; pi < parts.length; pi++) {
+    const hit = E.hitTest(pi, logicalX, logicalY, { notesOnly: true });
+    if (hit) {
+      setActivePart(pi);
+      parts[pi].cursor = hit.cursorIndex;
+      syncStatus();
+      render();
+      updateNoteInspector();
+      break;
+    }
+  }
+});
+
+// Close floating inspector when clicking outside paper
+document.addEventListener('click', e => {
+  if (!e.target.closest('#paper') && !e.target.closest('.note-inspector')) {
+    const insp = document.getElementById('note-inspector');
+    if (insp) insp.classList.remove('show');
   }
 });
 
@@ -2037,18 +2773,60 @@ function escHtml(s) {
   }
 })();
 
+const TEMPLATES = {
+  // Beginner & Noodler Genre Presets
+  'rock-pop':        { key: 'G',  timeSig: '4/4', bpm: 120, title: 'Rock & Pop Progression' },
+  'metal-rock':      { key: 'F',  timeSig: '4/4', bpm: 140, title: 'Heavy Metal & Hard Rock' },
+  'jazz-lofi':       { key: 'C',  timeSig: '4/4', bpm: 82,  title: 'Jazz & Lo-Fi Ballad' },
+  'classical-waltz': { key: 'F',  timeSig: '3/4', bpm: 136, title: 'Classical Waltz' },
+  'synthwave':       { key: 'Ab', timeSig: '4/4', bpm: 128, title: 'Synthwave & Electronic', forceInstrument: 'organ' },
+  'acoustic-folk':   { key: 'G',  timeSig: '6/8', bpm: 72,  title: 'Acoustic Folk & Ballad' },
+
+  // Compatibility aliases
+  '4-4-cmajor':   { key: 'C',  timeSig: '4/4', bpm: 120, title: 'C Major' },
+  '3-4-waltz':    { key: 'F',  timeSig: '3/4', bpm: 136, title: 'Classical Waltz' },
+  '4-4-bass':     { key: 'C',  timeSig: '4/4', bpm: 100, title: 'Bass Clef Study', clef: 'bass' },
+  '4-4-blues':    { key: 'F',  timeSig: '4/4', bpm: 120, title: '12-Bar Blues' },
+  '6-8-compound': { key: 'D',  timeSig: '6/8', bpm: 72,  title: '6/8 in D Major' },
+  '4-4-binary':   { key: 'G',  timeSig: '4/4', bpm: 110, title: 'Binary Form in G' }
+};
+
 const initParams = new URLSearchParams(window.location.search);
 const shouldStartFresh = initParams.get('new') === '1';
+const tplId = initParams.get('tpl');
+const activeTpl = tplId && TEMPLATES[tplId];
 
-if (shouldStartFresh) {
+if (activeTpl) {
   setCloudSheetId('');
   currentFileHandle = null;
   try { localStorage.removeItem(AUTOSAVE_KEY); } catch (_) {}
-  parts = [makePart(++_partId, 'Piano 1', 'struck-strings')];
-}
-
-if (!shouldStartFresh && !tryRestoreAutosave()) {
-  parts = [makePart(++_partId, 'Piano 1', 'struck-strings')];
+  let initP;
+  if (activeTpl.forceInstrument && INSTRUMENT_PROFILES[activeTpl.forceInstrument]) {
+    const p = INSTRUMENT_PROFILES[activeTpl.forceInstrument];
+    initP = makePart(++_partId, p.name + ' 1', p.category, p.clef);
+  } else {
+    initP = createInitialPart();
+  }
+  initP.key = activeTpl.key || 'C';
+  initP.timeSig = activeTpl.timeSig || '4/4';
+  if (activeTpl.clef) initP.clef = activeTpl.clef;
+  parts = [initP];
+  const titleEl = document.getElementById('comp-title');
+  if (titleEl) titleEl.value = activeTpl.title || '';
+  if (activeTpl.bpm) {
+    const bpmInput = document.getElementById('pb-bpm');
+    if (bpmInput) bpmInput.value = activeTpl.bpm;
+    if (window.RymPlayback && window.RymPlayback.setBpm) {
+      window.RymPlayback.setBpm(activeTpl.bpm);
+    }
+  }
+} else if (shouldStartFresh) {
+  setCloudSheetId('');
+  currentFileHandle = null;
+  try { localStorage.removeItem(AUTOSAVE_KEY); } catch (_) {}
+  parts = [createInitialPart()];
+} else if (!tryRestoreAutosave()) {
+  parts = [createInitialPart()];
 }
 
 if (window.RymSheets) {
@@ -2062,11 +2840,38 @@ if (window.RymSheets) {
       .catch(err => console.warn('Failed to load cloud sheet', err));
   }
 }
+setupNoteInspector();
 rebuildPartsPanel();
 syncStatus();
 syncControls();
 render();
+updateNoteInspector();
 // Allow quick-adding parts via the keyboard
 document.getElementById('modal-addpart-name').addEventListener('keydown', e => { 
   if (e.key === 'Enter') confirmAddPartModal(); 
 });
+
+window.onThemeChanged = function() { if (typeof render === "function") render(); };
+
+let _secondChairUI = null;
+if (window.RymSecondChair && typeof window.RymSecondChair.initUI === 'function') {
+  _secondChairUI = window.RymSecondChair.initUI({
+    getState: () => ({
+      parts,
+      activePart,
+      bpm: parseInt(document.getElementById('pb-bpm')?.value, 10) || 120
+    }),
+    setBpm: (val) => {
+      const bpmInput = document.getElementById('pb-bpm');
+      if (bpmInput) bpmInput.value = val;
+      if (window.RymPlayback && window.RymPlayback.setBpm) {
+        window.RymPlayback.setBpm(val);
+      }
+    },
+    saveState,
+    undo,
+    afterMutation,
+    checkNotePlayability,
+    toast
+  });
+}

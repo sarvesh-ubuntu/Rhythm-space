@@ -1,0 +1,73 @@
+networks:
+  app-net:
+    driver: bridge
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rhythm-space-web
+    ports:
+      - "8081:80"
+    restart: unless-stopped
+    networks:
+      - app-net
+    depends_on:
+      omr-backend:
+        condition: service_started
+
+  omr-backend:
+    build:
+      context: ./omr-backend
+      dockerfile: Dockerfile
+    # Keep container_name for human readability, but nginx resolves by
+    # SERVICE name ("omr-backend"), not container_name. Both services
+    # must be on the same user-defined network for that to work.
+    container_name: rhythm-space-omr
+    ports:
+      - "7860:7860"
+    restart: unless-stopped
+    networks:
+      - app-net
+    environment:
+      # Audiveris uses AWT/Swing internally even in -batch mode.
+      # Without headless=true the JVM may throw HeadlessException or
+      # silently hang waiting for an X display that doesn't exist in Docker.
+      - JAVA_TOOL_OPTIONS=-Djava.awt.headless=true -Xmx1536m
+      - OMR_MAX_WORKERS=1
+      - OMR_OEMER_URL=http://omr-oemer:7861/predict
+      - OMR_HOMR_URL=http://omr-homr:7861/predict
+    depends_on:
+      omr-oemer:
+        condition: service_healthy
+      omr-homr:
+        condition: service_healthy
+
+  omr-oemer:
+    build:
+      context: ./omr-backend
+      dockerfile: Dockerfile.engine
+      args:
+        ENGINE: oemer
+    container_name: rhythm-space-oemer
+    restart: unless-stopped
+    gpus: all
+    expose:
+      - "7861"
+    networks:
+      - app-net
+
+  omr-homr:
+    build:
+      context: ./omr-backend
+      dockerfile: Dockerfile.engine
+      args:
+        ENGINE: homr
+    container_name: rhythm-space-homr
+    restart: unless-stopped
+    gpus: all
+    expose:
+      - "7861"
+    networks:
+      - app-net

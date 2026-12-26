@@ -10,7 +10,13 @@ export default {
 };
 
 async function handleRequest(request, env) {
+  const MAX_SHEETS_PER_ACCOUNT = 25;
+  const MAX_SHEET_BYTES = 2 * 1024 * 1024;
   const url = new URL(request.url);
+
+  if (url.pathname === '/api/ai/second-chair' && request.method === 'POST') {
+    return handleSecondChairAI(request, env);
+  }
 
   if (!url.pathname.startsWith('/api/sheets')) {
     return env.ASSETS.fetch(request);
@@ -27,40 +33,35 @@ async function handleRequest(request, env) {
 
   await ensureSchema(env.DB);
 
-  // OMR Proxy Routes
-  // The HF Space base URL is stored as a Cloudflare env var (OMR_SPACE_URL).
-  // Set it in wrangler.toml under [vars] or via `wrangler secret put OMR_SPACE_URL`.
-  // Example value: https://yourname-omr-backend.hf.space
-  const hfSpaceBase = (env.OMR_SPACE_URL || '').replace(/\/$/, '');
+  const omrUrl = (env.OMR_SPACE_URL || '').replace(/\/$/, '');
 
   if (url.pathname === '/api/sheets/omr/predict' && request.method === 'POST') {
-    if (!hfSpaceBase) return json({ error: 'OMR backend is not configured (missing OMR_SPACE_URL)' }, 503);
+    if (!omrUrl) return json({ error: 'OMR backend is not configured (missing OMR_SPACE_URL)' }, 503);
     try {
-      // IMPORTANT: Forward Content-Type so FastAPI can parse the multipart
-      // boundary.  Without this header the server receives an unparseable body.
-      const hfResponse = await fetch(`${hfSpaceBase}/predict`, {
+      // Forward Content-Type so FastAPI can parse the multipart boundary.
+      const omrRes = await fetch(`${omrUrl}/predict`, {
         method: 'POST',
         body: request.body,
         headers: {
           'Content-Type': request.headers.get('Content-Type') || '',
           'Accept': 'application/json',
         },
-        duplex: 'half', // required by Cloudflare Workers when streaming a body
+        duplex: 'half',
       });
-      if (!hfResponse.ok) return json({ error: `OMR Server Error: ${await hfResponse.text()}` }, hfResponse.status);
-      return new Response(await hfResponse.text(), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+      if (!omrRes.ok) return json({ error: `OMR Server Error: ${await omrRes.text()}` }, omrRes.status);
+      return new Response(await omrRes.text(), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
     } catch (err) {
       return json({ error: `Failed to contact OMR backend: ${err.message}` }, 502);
     }
   }
 
   if (url.pathname.startsWith('/api/sheets/omr/status/') && request.method === 'GET') {
-    if (!hfSpaceBase) return json({ error: 'OMR backend is not configured (missing OMR_SPACE_URL)' }, 503);
+    if (!omrUrl) return json({ error: 'OMR backend is not configured (missing OMR_SPACE_URL)' }, 503);
     const taskId = url.pathname.split('/').pop();
     try {
-      const hfResponse = await fetch(`${hfSpaceBase}/status/${taskId}`);
-      if (!hfResponse.ok) return json({ error: `OMR Server Error: ${await hfResponse.text()}` }, hfResponse.status);
-      return new Response(await hfResponse.text(), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+      const omrRes = await fetch(`${omrUrl}/status/${taskId}`);
+      if (!omrRes.ok) return json({ error: `OMR Server Error: ${await omrRes.text()}` }, omrRes.status);
+      return new Response(await omrRes.text(), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
     } catch (err) {
       return json({ error: `Failed to contact OMR backend: ${err.message}` }, 502);
     }
@@ -78,7 +79,7 @@ async function handleRequest(request, env) {
       title: row.title,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt
-    })));
+    })), 200, { 'X-Rym-Quota-Limit': String(MAX_SHEETS_PER_ACCOUNT), 'X-Rym-Quota-Used': String(results.length) });
   }
 
   if (request.method === 'GET' && sheetId) {
@@ -99,21 +100,27 @@ async function handleRequest(request, env) {
   if (request.method === 'POST') {
     const body = await request.json();
     const sheet = normalizeSheet(body);
+    const used = await env.DB.prepare('SELECT COUNT(*) AS count FROM sheets WHERE user_id = ?').bind(userId).first();
+    if (Number(used?.count || 0) >= MAX_SHEETS_PER_ACCOUNT) return json({ error: 'Sheet quota reached', limit: MAX_SHEETS_PER_ACCOUNT, used: Number(used?.count || 0) }, 409);
+    const dataJson = JSON.stringify(sheet.data);
+    if (new TextEncoder().encode(dataJson).byteLength > MAX_SHEET_BYTES) return json({ error: 'Sheet is too large', maxBytes: MAX_SHEET_BYTES }, 413);
     const id = crypto.randomUUID();
     const now = Date.now();
     await env.DB.prepare(
       'INSERT INTO sheets (id, user_id, title, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(id, userId, sheet.title, JSON.stringify(sheet.data), now, now).run();
+    ).bind(id, userId, sheet.title, dataJson, now, now).run();
     return json({ id, title: sheet.title, data: sheet.data, createdAt: now, updatedAt: now }, 201);
   }
 
   if (request.method === 'PUT' && sheetId) {
     const body = await request.json();
     const sheet = normalizeSheet(body);
+    const dataJson = JSON.stringify(sheet.data);
+    if (new TextEncoder().encode(dataJson).byteLength > MAX_SHEET_BYTES) return json({ error: 'Sheet is too large', maxBytes: MAX_SHEET_BYTES }, 413);
     const now = Date.now();
     const result = await env.DB.prepare(
       'UPDATE sheets SET title = ?, data = ?, updated_at = ? WHERE id = ? AND user_id = ?'
-    ).bind(sheet.title, JSON.stringify(sheet.data), now, sheetId, userId).run();
+    ).bind(sheet.title, dataJson, now, sheetId, userId).run();
     if (result.meta?.changes === 0) {
       return json({ error: 'Not found' }, 404);
     }
@@ -157,9 +164,56 @@ function normalizeSheet(body) {
   };
 }
 
-function json(data, status = 200) {
+function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' }
+    headers: { 'content-type': 'application/json; charset=utf-8', ...extraHeaders }
   });
+}
+
+
+async function handleSecondChairAI(request, env) {
+  const { systemPrompt = '', userPrompt = '' } = await request.json().catch(() => ({}));
+  if (!userPrompt) return json({ error: 'Missing userPrompt' }, 400);
+
+  if (env.GEMINI_API_KEY) {
+    const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\nUser request: ${userPrompt}` }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      })
+    });
+    if (!res.ok) return json({ error: `Gemini error (${res.status})` }, 502);
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    return new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  }
+
+  if (env.OPENAI_API_KEY) {
+    const res = await fetch(env.OPENAI_ENDPOINT || 'https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${env.OPENAI_API_KEY}`
+      },
+      body: JSON.stringify({
+        model: env.OPENAI_MODEL || 'gpt-4o-mini',
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    });
+    if (!res.ok) return json({ error: `OpenAI error (${res.status})` }, 502);
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content || '{}';
+    return new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  }
+
+  return json({ error: 'Workspace Cloud AI is not configured (using local Theory Engine)' }, 501);
 }
